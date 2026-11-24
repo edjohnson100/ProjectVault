@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+  <div id="app">
+    <div class="header">
+      <div>
+        <h2>ProjectVault</h2>
+        <div id="versionTag" class="sub-header"></div>
+      </div>
+      <select id="theme.name" style="width: auto; height: 28px; font-size: calc(var(--font-size-base) - 1px); padding: 2px 5px;"></select>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-button active" data-tab="backup">Backup</button>
+      <button class="tab-button" data-tab="themes">Themes</button>
+    </div>
+
+    <div id="notification" class="notification hidden"></div>
+
+    <div id="tab-backup" class="tab-panel active">
+      <details class="section" open>
+        <summary>What to back up</summary>
+        <label for="backup.project">Cloud project</label>
+        <div class="field-row">
+          <select id="backup.project" data-dynamic-options>
+            <option value="">(Select a project)</option>
+          </select>
+          <button type="button" data-action="use_active_project" data-tab="backup" title="Use the project (and folder) currently open in the Data Panel">Use current</button>
+          <button type="button" id="backup-load-projects" data-action="load_projects" data-tab="backup" title="Read every project in your hub into this list (can be slow on a large hub)">Load list</button>
+        </div>
+        <span class="field-error" data-error-for="project"></span>
+        <span class="field-hint" id="backup-project-hint">Shows the current Data Panel project. Click "Load list" to choose a different one.</span>
+
+        <label for="backup.folder">Folder (optional)</label>
+        <div class="field-row">
+          <select id="backup.folder" data-dynamic-options>
+            <option value="">(Entire project)</option>
+          </select>
+          <button type="button" id="backup-load-folders" data-action="load_folders" data-tab="backup" title="Read this project's folders into the list (can be slow on a large project)">Load list</button>
+        </div>
+        <span class="field-hint" id="backup-folder-hint">"(Entire project)" backs up everything from the root. Click "Load list" to pick a single folder.</span>
+      </details>
+
+      <details class="section" open>
+        <summary>Where to save it</summary>
+        <label for="backup.destination">Local parent folder
+          <input type="text" id="backup.destination" placeholder="Choose the folder to save into...">
+        </label>
+        <span class="field-error" data-error-for="destination"></span>
+        <div class="actions secondary">
+          <button type="button" data-action="browse_destination" data-tab="backup">Browse&hellip;</button>
+        </div>
+        <span class="field-hint">This is the <strong>parent</strong> folder. ProjectVault creates a subfolder inside it named after the cloud project (plus matching subfolders if you chose a folder above).</span>
+        <span class="field-hint highlight" id="backup-dest-preview"></span>
+        <span class="field-hint">!Project_Export_Log.txt is kept in the project's subfolder.</span>
+      </details>
+
+      <details class="section" open>
+        <summary>Design formats</summary>
+        <label for="backup.fmtF3d">
+          <input type="checkbox" id="backup.fmtF3d">Fusion archive (.f3d)
+        </label>
+        <label for="backup.fmtStep">
+          <input type="checkbox" id="backup.fmtStep">STEP (.step)
+        </label>
+        <label for="backup.fmtStl">
+          <input type="checkbox" id="backup.fmtStl">STL mesh (.stl)
+        </label>
+        <label for="backup.fmt3mf">
+          <input type="checkbox" id="backup.fmt3mf">3MF mesh (.3mf)
+        </label>
+        <span class="field-error" data-error-for="fmtF3d"></span>
+        <span class="field-hint">STEP, STL and 3MF each export the whole design as one file (all visible bodies). Mesh files use high refinement. Each extra format adds export time on the first run; repeat runs only redo missing or outdated files.</span>
+      </details>
+
+      <details class="section" open>
+        <summary>Options</summary>
+        <label for="backup.skipUpToDate">
+          <input type="checkbox" id="backup.skipUpToDate">Skip files that are already up to date
+        </label>
+        <span class="field-hint">Faster for repeat backups: unchanged designs are never opened. Turn off to overwrite everything.</span>
+
+        <label for="backup.includeOther">
+          <input type="checkbox" id="backup.includeOther">Also download non-design files (txt, csv, zip, images, etc.)
+        </label>
+
+        <label for="backup.drawingMode">Drawings (when other files are included)
+          <select id="backup.drawingMode">
+            <option value="skip">Skip drawings</option>
+            <option value="export">Open and auto-export</option>
+            <option value="open">Open and leave open for manual export</option>
+          </select>
+        </label>
+
+        <label for="backup.drawingFormats">Drawing export formats
+          <input type="text" id="backup.drawingFormats" placeholder="pdf, dxf, dwg">
+        </label>
+        <span class="field-error" data-error-for="drawingFormats"></span>
+        <span class="field-hint">Used by "Open and auto-export". DXF/DWG are preview API features; CSV table export is not available through the API.</span>
+      </details>
+
+      <details class="section">
+        <summary>Backup profiles</summary>
+        <div class="config-active" id="backup-config-active"></div>
+        <div class="actions secondary">
+          <button type="button" data-config-action="load" data-tab="backup">Load&hellip;</button>
+          <button type="button" data-config-action="delete" data-tab="backup">Delete&hellip;</button>
+        </div>
+        <div class="actions secondary">
+          <button type="button" data-config-action="save_as" data-tab="backup">Save As&hellip;</button>
+          <button type="button" id="backup-config-update" data-config-action="update_current" data-tab="backup">Update Current</button>
+        </div>
+        <div class="actions secondary">
+          <button type="button" data-action="factory_reset" data-tab="backup">Factory Reset</button>
+        </div>
+      </details>
+
+      <details class="section" id="backup-result-section" hidden>
+        <summary>Last backup result</summary>
+        <pre class="result-text" id="backup-result-text"></pre>
+        <div class="actions secondary">
+          <button type="button" id="open-log" data-action="open_log" data-tab="backup" disabled>Open log file</button>
+          <button type="button" id="open-log-folder" data-action="open_log_folder" data-tab="backup" disabled>Open log folder</button>
+        </div>
+      </details>
+    </div>
+
+    <div id="tab-themes" class="tab-panel">
+      <details class="section" open>
+        <summary>Themes</summary>
+        <span class="field-hint">"System" (in the header above) follows your OS's light/dark setting automatically.</span>
+
+        <label>Font family
+          <select id="theme.fontFamily">
+            <option value="-apple-system, &quot;Segoe UI&quot;, Helvetica, Arial, sans-serif">Sans-serif</option>
+            <option value="Georgia, &quot;Times New Roman&quot;, Times, serif">Serif</option>
+            <option value="Consolas, &quot;Courier New&quot;, Courier, monospace">Monospace</option>
+          </select>
+        </label>
+        <label>Base font size (px)
+          <input type="number" id="theme.fontSize" min="10" max="20" step="1">
+        </label>
+        <span class="field-hint">Font settings apply on top of whichever theme is selected above, and are included when you export a theme below.</span>
+
+        <div class="actions secondary">
+          <button type="button" id="theme-import-json">Import theme.json&hellip;</button>
+          <button type="button" id="theme-export-json">Export theme.json&hellip;</button>
+        </div>
+        <div class="actions secondary">
+          <button type="button" id="theme-import-css">Import style.css&hellip;</button>
+          <button type="button" id="theme-export-css">Export style.css&hellip;</button>
+        </div>
+        <div class="actions secondary">
+          <button type="button" id="theme-remove" disabled>Remove Selected Theme</button>
+          <button type="button" id="theme-factory-reset">Factory Reset Themes</button>
+        </div>
+        <span class="field-hint" id="theme-import-hint"></span>
+      </details>
+    </div>
+
+    <!-- Pinned to the bottom of the palette so the action button never scrolls out of sight.
+         The footer stays outside every tab panel, as the standard requires. -->
+    <div class="pinned-bar" id="pinned-bar">
+      <div id="backup-notification" class="notification hidden"></div>
+
+      <div id="pinned-backup">
+        <div class="actions">
+          <button type="button" id="backup-start" data-action="start_backup" data-tab="backup">Start Backup</button>
+        </div>
+        <div id="backup-progress" class="progress-block hidden">
+          <progress id="backup-progress-bar" value="0" max="1"></progress>
+          <span class="field-hint" id="backup-progress-text"></span>
+          <div class="progress-stats">
+            <div><b id="stat-exported">0</b><span>Exported</span></div>
+            <div><b id="stat-skipped">0</b><span>Skipped</span></div>
+            <div><b id="stat-failed">0</b><span>Failed</span></div>
+            <div><b id="stat-nobodies">0</b><span>No bodies</span></div>
+          </div>
+          <button type="button" id="backup-stop" data-action="stop_backup" data-tab="backup">Stop after next export</button>
+          <span class="field-hint">Stops after the next file that actually exports. Files that are already up to date are skipped past first, so it can take a moment.</span>
+        </div>
+      </div>
+
+      <div class="field-hint version-footer">ProjectVault<br><span id="footerVersion">vX.Y.Z</span>, November 2026</div>
+    </div>
+  </div>
+
+  <div id="modal-overlay" class="modal-overlay hidden">
+    <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
+      <div class="modal-title" id="modal-title"></div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn-cancel" id="modal-btn-cancel">Cancel</button>
+        <button type="button" class="modal-btn-confirm" id="modal-btn-confirm">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js?v=1"></script>
+</body>
+</html>

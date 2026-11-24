@@ -1,0 +1,14 @@
+{
+	"autodeskProduct":	"Fusion",
+	"type":	"addin",
+	"id":	"68586143-8532-4702-92b4-ba6cc915d5e3",
+	"author":	"Ed Johnson",
+	"description":	{
+		"":	"Fusion Project folder exporter and backup dashboard. Recursively exports every design and subfolder in a project folder to your local system."
+	},
+	"version":	"2.0.0",
+	"runOnStartup":	true,
+	"supportedOS":	"windows|mac",
+	"editEnabled":	true,
+	"iconFilename":	"ProjectVaultAppIcon.png"
+}

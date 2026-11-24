@@ -1,0 +1,1070 @@
+/* ==========================================================================
+   Theme Designer Pro standard (v1.6.1): 74 variables.
+   - :root holds Default Light plus the two global font variables (fonts are a global
+     add-in setting applied on top of whichever theme is selected, see script.js).
+   - The other six bundled themes are :root[data-theme="Name"] blocks defining the
+     72 colour/style variables. "System" has no block: script.js maps it to Classic Dark
+     or Default Light from the OS setting.
+   - Source: D:\GitHub\ThemeDesigner\Theme_Designer_Pro_Bundled_Themes.css. Keep
+     THEME_VAR_NAMES in script.js in sync with these blocks.
+   - New-token fallbacks are written into the consuming rules below, e.g.
+     var(--section-bg, var(--row-bg)).
+   ========================================================================== */
+
+/* 1. Default Light */
+:root {
+    --font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    --font-size-base: 12px;
+    --bg-body: #f5f5f5;
+    --text-main: #333333;
+    --text-sub: #666666;
+    --border-color: #dddddd;
+    --row-bg: #ffffff;
+    --row-border: #cccccc;
+    --row-hover: #e8e8e8;
+    --input-bg: #ffffff;
+    --input-border: #cccccc;
+    --input-text: #333333;
+    --input-placeholder: #747474;
+    --toggle-bg: #ccc;
+    --header-hover: #e8e8e8;
+    --tab-bg: #e0e0e0;
+    --tab-active-bg: #ffffff;
+    --tab-text: #666666;
+    --tab-active-text: #0078d4;
+    --btn-primary: #0078d4;
+    --btn-primary-hover: #106ebe;
+    --btn-primary-text: #ffffff;
+    --btn-success: #28a745;
+    --btn-success-hover: #218838;
+    --btn-success-text: #000000;
+    --btn-secondary: #d6d6d6;
+    --btn-secondary-hover: #d0d0d0;
+    --btn-secondary-text: #333333;
+    --status-success-bg: #d4edda;
+    --status-success-text: #155724;
+    --status-error-bg: #f8d7da;
+    --status-error-text: #721c24;
+    --status-info-bg: #cce5ff;
+    --status-info-text: #004085;
+    --banner-warning-bg: #fff8e1;
+    --banner-warning-text: #8a6d00;
+    --banner-warning-border: #e6c200;
+    --focus-ring: #0078d4;
+    --text-danger: #721c24;
+    --overlay-bg: rgba(0,0,0,0.6);
+    --section-bg: #ffffff;
+    --section-border: #dddddd;
+    --section-header-bg: #ffffff;
+    --section-header-text: #333333;
+    --label-text: #333333;
+    --field-hint: #666666;
+    --input-border-focus: #0078d4;
+    --disabled-bg: #e8e8e8;
+    --disabled-text: #666666;
+    --toggle-knob: #ffffff;
+    --btn-danger: #b02a37;
+    --btn-danger-hover: #8f2230;
+    --btn-danger-text: #ffffff;
+    --status-warning-bg: #fff8e1;
+    --status-warning-text: #8a6d00;
+    --link: #0078d4;
+    --link-hover: #0078d4;
+    --table-header-bg: #ffffff;
+    --table-header-text: #333333;
+    --table-stripe-bg: #f5f5f5;
+    --table-row-hover: #e8e8e8;
+    --code-bg: #ffffff;
+    --code-text: #333333;
+    --badge-bg: #e0e0e0;
+    --badge-text: #666666;
+    --tooltip-bg: #333333;
+    --tooltip-text: #f5f5f5;
+    --scrollbar-track: #f5f5f5;
+    --scrollbar-thumb: #dddddd;
+    --scrollbar-thumb-hover: #666666;
+    --progress-track: #ccc;
+    --progress-fill: #0078d4;
+    --selection-bg: #0078d4;
+    --selection-text: #ffffff;
+}
+
+/* 2. Classic Dark */
+:root[data-theme="Classic Dark"] {
+    --bg-body: #222222;
+    --text-main: #eeeeee;
+    --text-sub: #cccccc;
+    --border-color: #444444;
+    --row-bg: #2a2a2a;
+    --row-border: #444444;
+    --row-hover: #333333;
+    --input-bg: #3f3f3f;
+    --input-border: #666666;
+    --input-text: #ffffff;
+    --input-placeholder: #acacac;
+    --toggle-bg: #555;
+    --header-hover: #333333;
+    --tab-bg: #1a1a1a;
+    --tab-active-bg: #2a2a2a;
+    --tab-text: #bbbbbb;
+    --tab-active-text: #4cc9f0;
+    --btn-primary: #0069d9;
+    --btn-primary-hover: #0056b3;
+    --btn-primary-text: #ffffff;
+    --btn-success: #1e7e34;
+    --btn-success-hover: #155724;
+    --btn-success-text: #ffffff;
+    --btn-secondary: #444444;
+    --btn-secondary-hover: #555555;
+    --btn-secondary-text: #ffffff;
+    --status-success-bg: #1e4620;
+    --status-success-text: #d4edda;
+    --status-error-bg: #4c1d1d;
+    --status-error-text: #f8d7da;
+    --status-info-bg: #1d364d;
+    --status-info-text: #cce5ff;
+    --banner-warning-bg: #3a3210;
+    --banner-warning-text: #f0d878;
+    --banner-warning-border: #6b5c1a;
+    --focus-ring: #4cc9f0;
+    --text-danger: #f8d7da;
+    --overlay-bg: rgba(0,0,0,0.6);
+    --section-bg: #2a2a2a;
+    --section-border: #444444;
+    --section-header-bg: #2a2a2a;
+    --section-header-text: #eeeeee;
+    --label-text: #eeeeee;
+    --field-hint: #cccccc;
+    --input-border-focus: #4cc9f0;
+    --disabled-bg: #333333;
+    --disabled-text: #cccccc;
+    --toggle-knob: #ffffff;
+    --btn-danger: #b02a37;
+    --btn-danger-hover: #8f2230;
+    --btn-danger-text: #ffffff;
+    --status-warning-bg: #3a3210;
+    --status-warning-text: #f0d878;
+    --link: #4cc9f0;
+    --link-hover: #4cc9f0;
+    --table-header-bg: #2a2a2a;
+    --table-header-text: #eeeeee;
+    --table-stripe-bg: #222222;
+    --table-row-hover: #333333;
+    --code-bg: #3f3f3f;
+    --code-text: #ffffff;
+    --badge-bg: #1a1a1a;
+    --badge-text: #bbbbbb;
+    --tooltip-bg: #eeeeee;
+    --tooltip-text: #222222;
+    --scrollbar-track: #222222;
+    --scrollbar-thumb: #444444;
+    --scrollbar-thumb-hover: #cccccc;
+    --progress-track: #555;
+    --progress-fill: #0069d9;
+    --selection-bg: #0069d9;
+    --selection-text: #ffffff;
+}
+
+/* 3. Ocean */
+:root[data-theme="Ocean"] {
+    --bg-body: #0f172a;
+    --text-main: #e2e8f0;
+    --text-sub: #94a3b8;
+    --border-color: #334155;
+    --row-bg: #1e293b;
+    --row-border: #334155;
+    --row-hover: #475569;
+    --input-bg: #0f172a;
+    --input-border: #475569;
+    --input-text: #f8fafc;
+    --input-placeholder: #64748b;
+    --toggle-bg: #475569;
+    --header-hover: #334155;
+    --tab-bg: #0f172a;
+    --tab-active-bg: #1e293b;
+    --tab-text: #94a3b8;
+    --tab-active-text: #38bdf8;
+    --btn-primary: #0ea5e9;
+    --btn-primary-hover: #0284c7;
+    --btn-primary-text: #000000;
+    --btn-success: #10b981;
+    --btn-success-hover: #059669;
+    --btn-success-text: #000000;
+    --btn-secondary: #334155;
+    --btn-secondary-hover: #475569;
+    --btn-secondary-text: #f8fafc;
+    --status-success-bg: #064e3b;
+    --status-success-text: #a7f3d0;
+    --status-error-bg: #7f1d1d;
+    --status-error-text: #fecaca;
+    --status-info-bg: #1e3a8a;
+    --status-info-text: #bfdbfe;
+    --banner-warning-bg: #451a03;
+    --banner-warning-text: #fcd34d;
+    --banner-warning-border: #92400e;
+    --focus-ring: #0ea5e9;
+    --text-danger: #fecaca;
+    --overlay-bg: rgba(0,0,0,0.6);
+    --section-bg: #1e293b;
+    --section-border: #334155;
+    --section-header-bg: #1e293b;
+    --section-header-text: #e2e8f0;
+    --label-text: #e2e8f0;
+    --field-hint: #94a3b8;
+    --input-border-focus: #0ea5e9;
+    --disabled-bg: #475569;
+    --disabled-text: #94a3b8;
+    --toggle-knob: #ffffff;
+    --btn-danger: #b02a37;
+    --btn-danger-hover: #8f2230;
+    --btn-danger-text: #ffffff;
+    --status-warning-bg: #451a03;
+    --status-warning-text: #fcd34d;
+    --link: #38bdf8;
+    --link-hover: #38bdf8;
+    --table-header-bg: #1e293b;
+    --table-header-text: #e2e8f0;
+    --table-stripe-bg: #0f172a;
+    --table-row-hover: #475569;
+    --code-bg: #0f172a;
+    --code-text: #f8fafc;
+    --badge-bg: #0f172a;
+    --badge-text: #94a3b8;
+    --tooltip-bg: #e2e8f0;
+    --tooltip-text: #0f172a;
+    --scrollbar-track: #0f172a;
+    --scrollbar-thumb: #334155;
+    --scrollbar-thumb-hover: #94a3b8;
+    --progress-track: #475569;
+    --progress-fill: #0ea5e9;
+    --selection-bg: #0ea5e9;
+    --selection-text: #000000;
+}
+
+/* 4. Hacker */
+:root[data-theme="Hacker"] {
+    --bg-body: #0a0a0a;
+    --text-main: #00ff00;
+    --text-sub: #00aa00;
+    --border-color: #004400;
+    --row-bg: #141414;
+    --row-border: #004400;
+    --row-hover: #002200;
+    --input-bg: #050505;
+    --input-border: #005500;
+    --input-text: #00ff00;
+    --input-placeholder: #008d00;
+    --toggle-bg: #004400;
+    --header-hover: #002200;
+    --tab-bg: #000000;
+    --tab-active-bg: #141414;
+    --tab-text: #00aa00;
+    --tab-active-text: #00ff00;
+    --btn-primary: #008800;
+    --btn-primary-hover: #00aa00;
+    --btn-primary-text: #000000;
+    --btn-success: #006600;
+    --btn-success-hover: #008800;
+    --btn-success-text: #ffffff;
+    --btn-secondary: #003800;
+    --btn-secondary-hover: #005500;
+    --btn-secondary-text: #00ff00;
+    --status-success-bg: #003300;
+    --status-success-text: #00ff00;
+    --status-error-bg: #330000;
+    --status-error-text: #ff0000;
+    --status-info-bg: #001133;
+    --status-info-text: #0088ff;
+    --banner-warning-bg: #332b00;
+    --banner-warning-text: #ffff00;
+    --banner-warning-border: #666600;
+    --focus-ring: #008800;
+    --text-danger: #ff0000;
+    --overlay-bg: rgba(0,0,0,0.6);
+    --section-bg: #141414;
+    --section-border: #004400;
+    --section-header-bg: #141414;
+    --section-header-text: #00ff00;
+    --label-text: #00ff00;
+    --field-hint: #00aa00;
+    --input-border-focus: #008800;
+    --disabled-bg: #002200;
+    --disabled-text: #00aa00;
+    --toggle-knob: #ffffff;
+    --btn-danger: #b02a37;
+    --btn-danger-hover: #8f2230;
+    --btn-danger-text: #ffffff;
+    --status-warning-bg: #332b00;
+    --status-warning-text: #ffff00;
+    --link: #00ff00;
+    --link-hover: #00ff00;
+    --table-header-bg: #141414;
+    --table-header-text: #00ff00;
+    --table-stripe-bg: #0a0a0a;
+    --table-row-hover: #002200;
+    --code-bg: #050505;
+    --code-text: #00ff00;
+    --badge-bg: #000000;
+    --badge-text: #00aa00;
+    --tooltip-bg: #00ff00;
+    --tooltip-text: #0a0a0a;
+    --scrollbar-track: #0a0a0a;
+    --scrollbar-thumb: #004400;
+    --scrollbar-thumb-hover: #00aa00;
+    --progress-track: #004400;
+    --progress-fill: #008800;
+    --selection-bg: #008800;
+    --selection-text: #000000;
+}
+
+/* 5. Gruvbox Light */
+:root[data-theme="Gruvbox Light"] {
+    --bg-body: #fbf1c7;
+    --text-main: #3c3836;
+    --text-sub: #5a5149;
+    --border-color: #d5c4a1;
+    --row-bg: #ebdbb2;
+    --row-border: #d5c4a1;
+    --row-hover: #e8d2a6;
+    --input-bg: #f9f5d7;
+    --input-border: #bdae93;
+    --input-text: #3c3836;
+    --input-placeholder: #7a6b56;
+    --toggle-bg: #bdae93;
+    --header-hover: #e8d2a6;
+    --tab-bg: #d5c4a1;
+    --tab-active-bg: #ebdbb2;
+    --tab-text: #5a5149;
+    --tab-active-text: #076678;
+    --btn-primary: #076678;
+    --btn-primary-hover: #458588;
+    --btn-primary-text: #ffffff;
+    --btn-success: #79740e;
+    --btn-success-hover: #98971a;
+    --btn-success-text: #ffffff;
+    --btn-secondary: #d0bd96;
+    --btn-secondary-hover: #bdae93;
+    --btn-secondary-text: #3c3836;
+    --status-success-bg: #ebdbb2;
+    --status-success-text: #79740e;
+    --status-error-bg: #ebdbb2;
+    --status-error-text: #9d0006;
+    --status-info-bg: #ebdbb2;
+    --status-info-text: #076678;
+    --banner-warning-bg: #f2e5bc;
+    --banner-warning-text: #b57614;
+    --banner-warning-border: #d79921;
+    --focus-ring: #076678;
+    --text-danger: #9d0006;
+    --overlay-bg: rgba(0,0,0,0.6);
+    --section-bg: #ebdbb2;
+    --section-border: #d5c4a1;
+    --section-header-bg: #ebdbb2;
+    --section-header-text: #3c3836;
+    --label-text: #3c3836;
+    --field-hint: #5a5149;
+    --input-border-focus: #076678;
+    --disabled-bg: #e8d2a6;
+    --disabled-text: #5a5149;
+    --toggle-knob: #ffffff;
+    --btn-danger: #b02a37;
+    --btn-danger-hover: #8f2230;
+    --btn-danger-text: #ffffff;
+    --status-warning-bg: #f2e5bc;
+    --status-warning-text: #b57614;
+    --link: #076678;
+    --link-hover: #076678;
+    --table-header-bg: #ebdbb2;
+    --table-header-text: #3c3836;
+    --table-stripe-bg: #fbf1c7;
+    --table-row-hover: #e8d2a6;
+    --code-bg: #f9f5d7;
+    --code-text: #3c3836;
+    --badge-bg: #d5c4a1;
+    --badge-text: #5a5149;
+    --tooltip-bg: #3c3836;
+    --tooltip-text: #fbf1c7;
+    --scrollbar-track: #fbf1c7;
+    --scrollbar-thumb: #d5c4a1;
+    --scrollbar-thumb-hover: #5a5149;
+    --progress-track: #bdae93;
+    --progress-fill: #076678;
+    --selection-bg: #076678;
+    --selection-text: #ffffff;
+}
+
+/* 6. Warm Sepia */
+:root[data-theme="Warm Sepia"] {
+    --bg-body: #f4ecd8;
+    --text-main: #433422;
+    --text-sub: #786854;
+    --border-color: #dfd2bc;
+    --row-bg: #fbf6ec;
+    --row-border: #dfd2bc;
+    --row-hover: #f0e3cc;
+    --input-bg: #ffffff;
+    --input-border: #c4b49c;
+    --input-text: #433422;
+    --input-placeholder: #897062;
+    --toggle-bg: #c4b49c;
+    --header-hover: #f0e3cc;
+    --tab-bg: #eadecc;
+    --tab-active-bg: #fbf6ec;
+    --tab-text: #786854;
+    --tab-active-text: #b05a21;
+    --btn-primary: #8c6b4a;
+    --btn-primary-hover: #75573a;
+    --btn-primary-text: #ffffff;
+    --btn-success: #6b8e23;
+    --btn-success-hover: #556b2f;
+    --btn-success-text: #000000;
+    --btn-secondary: #decbaf;
+    --btn-secondary-hover: #dfd2bc;
+    --btn-secondary-text: #433422;
+    --status-success-bg: #e1eed4;
+    --status-success-text: #556b2f;
+    --status-error-bg: #f2d6d6;
+    --status-error-text: #8b0000;
+    --status-info-bg: #dcece8;
+    --status-info-text: #2f4f4f;
+    --banner-warning-bg: #f0dfc0;
+    --banner-warning-text: #8a5a00;
+    --banner-warning-border: #d1a662;
+    --focus-ring: #8c6b4a;
+    --text-danger: #8b0000;
+    --overlay-bg: rgba(0,0,0,0.6);
+    --section-bg: #fbf6ec;
+    --section-border: #dfd2bc;
+    --section-header-bg: #fbf6ec;
+    --section-header-text: #433422;
+    --label-text: #433422;
+    --field-hint: #786854;
+    --input-border-focus: #8c6b4a;
+    --disabled-bg: #f0e3cc;
+    --disabled-text: #786854;
+    --toggle-knob: #ffffff;
+    --btn-danger: #b02a37;
+    --btn-danger-hover: #8f2230;
+    --btn-danger-text: #ffffff;
+    --status-warning-bg: #f0dfc0;
+    --status-warning-text: #8a5a00;
+    --link: #b05a21;
+    --link-hover: #b05a21;
+    --table-header-bg: #fbf6ec;
+    --table-header-text: #433422;
+    --table-stripe-bg: #f4ecd8;
+    --table-row-hover: #f0e3cc;
+    --code-bg: #ffffff;
+    --code-text: #433422;
+    --badge-bg: #eadecc;
+    --badge-text: #786854;
+    --tooltip-bg: #433422;
+    --tooltip-text: #f4ecd8;
+    --scrollbar-track: #f4ecd8;
+    --scrollbar-thumb: #dfd2bc;
+    --scrollbar-thumb-hover: #786854;
+    --progress-track: #c4b49c;
+    --progress-fill: #8c6b4a;
+    --selection-bg: #8c6b4a;
+    --selection-text: #ffffff;
+}
+
+/* 7. Hot Pink */
+:root[data-theme="Hot Pink"] {
+    --bg-body: #f5f5f5;
+    --text-main: #333333;
+    --text-sub: #666666;
+    --border-color: #dddddd;
+    --row-bg: #ffffff;
+    --row-border: #cccccc;
+    --row-hover: #e8e8e8;
+    --input-bg: #ffffff;
+    --input-border: #cccccc;
+    --input-text: #333333;
+    --input-placeholder: #747474;
+    --toggle-bg: #ccc;
+    --header-hover: #e8e8e8;
+    --tab-bg: #e0e0e0;
+    --tab-active-bg: #ffffff;
+    --tab-text: #666666;
+    --tab-active-text: #0078d4;
+    --btn-primary: #e401dd;
+    --btn-primary-hover: #bc10ad;
+    --btn-primary-text: #000000;
+    --btn-success: #29a6a8;
+    --btn-success-hover: #218687;
+    --btn-success-text: #000000;
+    --btn-secondary: #d6d6d6;
+    --btn-secondary-hover: #d0d0d0;
+    --btn-secondary-text: #333333;
+    --status-success-bg: #d7eeee;
+    --status-success-text: #155652;
+    --status-error-bg: #f7d4f0;
+    --status-error-text: #721c24;
+    --status-info-bg: #feffcc;
+    --status-info-text: #828500;
+    --banner-warning-bg: #fff3cd;
+    --banner-warning-text: #856404;
+    --banner-warning-border: #ffe69c;
+    --focus-ring: #e401dd;
+    --text-danger: #721c24;
+    --overlay-bg: rgba(0,0,0,0.6);
+    --section-bg: #ffffff;
+    --section-border: #dddddd;
+    --section-header-bg: #ffffff;
+    --section-header-text: #333333;
+    --label-text: #333333;
+    --field-hint: #666666;
+    --input-border-focus: #e401dd;
+    --disabled-bg: #e8e8e8;
+    --disabled-text: #666666;
+    --toggle-knob: #ffffff;
+    --btn-danger: #b02a37;
+    --btn-danger-hover: #8f2230;
+    --btn-danger-text: #ffffff;
+    --status-warning-bg: #fff3cd;
+    --status-warning-text: #856404;
+    --link: #0078d4;
+    --link-hover: #0078d4;
+    --table-header-bg: #ffffff;
+    --table-header-text: #333333;
+    --table-stripe-bg: #f5f5f5;
+    --table-row-hover: #e8e8e8;
+    --code-bg: #ffffff;
+    --code-text: #333333;
+    --badge-bg: #e0e0e0;
+    --badge-text: #666666;
+    --tooltip-bg: #333333;
+    --tooltip-text: #f5f5f5;
+    --scrollbar-track: #f5f5f5;
+    --scrollbar-thumb: #dddddd;
+    --scrollbar-thumb-hover: #666666;
+    --progress-track: #ccc;
+    --progress-fill: #e401dd;
+    --selection-bg: #e401dd;
+    --selection-text: #000000;
+}
+
+/* ==========================================================================
+   Structure
+   ========================================================================== */
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: var(--font-family);
+  font-size: var(--font-size-base);
+  color: var(--text-main);
+  background-color: var(--bg-body);
+}
+
+/* Form controls don't inherit font-family/font-size from ancestors by default
+   (UA stylesheet sets its own control font) -- without this, Font Family/Base
+   Font Size in the Themes tab visibly do nothing to buttons/selects/inputs. */
+button,
+select,
+input,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+#app {
+  padding: 10px;
+  /* Room for the fixed .pinned-bar; script.js keeps --pinned-bar-height current. */
+  padding-bottom: calc(var(--pinned-bar-height, 120px) + 8px);
+}
+
+/* Bottom-pinned block: toast, Start Backup (+ progress), then the version footer. */
+.pinned-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  padding: 8px;
+  background: var(--bg-body);
+  border-top: 1px solid var(--border-color);
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.15);
+}
+.pinned-bar .notification {
+  margin-bottom: 6px;
+}
+.pinned-bar .actions {
+  margin: 0;
+}
+.pinned-bar .progress-block {
+  margin-top: 6px;
+  margin-bottom: 0;
+}
+.pinned-bar .version-footer {
+  margin: 6px 0 0;
+  padding-top: 6px;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.header h2 {
+  margin: 0;
+  font-size: calc(var(--font-size-base) + 3px);
+}
+
+.sub-header {
+  font-size: 0.85em;
+  color: var(--text-sub);
+}
+
+.tabs {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.tab-button {
+  flex: 1;
+  padding: 6px 8px;
+  border: none;
+  background: var(--tab-bg);
+  color: var(--tab-text);
+  cursor: pointer;
+  border-radius: 4px 4px 0 0;
+}
+
+.tab-button.active {
+  background: var(--tab-active-bg);
+  color: var(--tab-active-text);
+  font-weight: 600;
+}
+
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+details.section {
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  background: var(--row-bg);
+}
+
+details.section summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 4px 0;
+}
+
+details.section label {
+  display: block;
+  margin: 6px 0 2px;
+  font-size: 0.95em;
+}
+
+details.section input[type="number"],
+details.section input[type="text"],
+details.section select {
+  width: 100%;
+  padding: 4px 6px;
+  margin-top: 2px;
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  color: var(--input-text);
+  border-radius: 4px;
+}
+
+details.section input[type="checkbox"] {
+  margin-right: 6px;
+}
+
+.field-error {
+  display: block;
+  color: var(--status-error-text);
+  font-size: 0.85em;
+  min-height: 1em;
+}
+
+.field-hint {
+  display: block;
+  color: var(--text-sub);
+  font-size: 0.92em;
+  margin-top: 4px;
+}
+
+.field-hint.highlight {
+  color: var(--status-info-text);
+}
+
+.config-active {
+  font-size: 0.92em;
+  margin-bottom: 6px;
+}
+
+.actions {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.actions button,
+button[data-action],
+button[data-config-action] {
+  flex: 1;
+  padding: 8px;
+  border: none;
+  border-radius: 4px;
+  background: var(--btn-primary);
+  color: var(--btn-primary-text);
+  cursor: pointer;
+}
+
+.actions button:hover:not(:disabled) {
+  background: var(--btn-primary-hover);
+}
+
+.actions button:disabled,
+button[data-action]:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.field-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 2px;
+}
+.field-row select {
+  flex: 1;
+  min-width: 0;
+}
+.field-row button {
+  flex: 0 0 auto;
+  background: var(--btn-secondary);
+  color: var(--btn-secondary-text);
+  border: 1px solid var(--input-border);
+}
+.field-row button:hover:not(:disabled) {
+  background: var(--btn-secondary-hover);
+}
+
+details.section > label {
+  display: block;
+  margin: 6px 0 2px;
+}
+
+button[data-action="start_backup"] {
+  background: var(--btn-success);
+  color: var(--btn-success-text);
+}
+button[data-action="start_backup"]:hover:not(:disabled) {
+  background: var(--btn-success-hover);
+}
+
+.progress-block {
+  margin-bottom: 8px;
+}
+.progress-block progress {
+  width: 100%;
+  height: 10px;
+}
+
+.progress-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin: 6px 0;
+  text-align: center;
+}
+.progress-stats b {
+  display: block;
+  font-size: 1.2em;
+}
+.progress-stats span {
+  font-size: 0.8em;
+  opacity: 0.75;
+}
+.progress-block #backup-stop {
+  width: 100%;
+}
+
+.result-text {
+  margin: 6px 0 2px;
+  padding: 6px 8px;
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 0.92em;
+  background: var(--input-bg);
+  color: var(--input-text);
+  border: 1px solid var(--input-border);
+  border-radius: 4px;
+}
+
+.actions.secondary button {
+  background: var(--btn-secondary);
+  color: var(--btn-secondary-text);
+  border: 1px solid var(--input-border);
+}
+.actions.secondary button:hover:not(:disabled) {
+  background: var(--btn-secondary-hover);
+}
+
+.notification {
+  padding: 6px 10px;
+  border-radius: 4px;
+  margin-bottom: 8px;
+  font-size: 0.92em;
+}
+.notification.success { background: var(--status-success-bg); color: var(--status-success-text); }
+.notification.error { background: var(--status-error-bg); color: var(--status-error-text); }
+.notification.info { background: var(--status-info-bg); color: var(--status-info-text); }
+.hidden { display: none !important; }
+
+.info-icon {
+  position: relative;
+  display: inline-block;
+  cursor: help;
+  margin-right: 4px;
+}
+.info-icon .tooltip {
+  display: none;
+  position: absolute;
+  bottom: 130%;
+  left: 0;
+  width: 220px;
+  padding: 6px 8px;
+  background: var(--row-bg);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  border-radius: 4px;
+  font-size: 0.85em;
+  z-index: 20;
+}
+.info-icon:hover .tooltip,
+.info-icon:focus .tooltip,
+.info-icon:focus-visible .tooltip {
+  display: block;
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+summary:focus-visible,
+.info-icon:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.version-footer {
+  text-align: center;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color);
+}
+
+/* ==========================================================================
+   Modal (Promise-based confirm/prompt/picker -- see script.js. No native
+   window.confirm/prompt/alert anywhere in this palette.)
+   ========================================================================== */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--overlay-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.modal {
+  background: var(--row-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 14px;
+  width: 90%;
+  max-width: 320px;
+}
+
+.modal-title {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.modal-body {
+  margin-bottom: 12px;
+  font-size: 0.95em;
+}
+
+.modal-body input,
+.modal-body select {
+  width: 100%;
+  padding: 5px 6px;
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  color: var(--input-text);
+  border-radius: 4px;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.modal-actions button {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.modal-btn-cancel {
+  background: var(--btn-secondary);
+  color: var(--btn-secondary-text);
+}
+
+.modal-btn-confirm {
+  background: var(--btn-primary);
+  color: var(--btn-primary-text);
+}
+
+/* ==========================================================================
+   Theme Designer Pro element rules (v1.6.1). Later in the file on purpose, so they
+   refine the structural rules above. Each new token falls back to an older one.
+   ========================================================================== */
+/* The 2px --btn-primary body border is part of the standard (kept in an exported style.css). */
+body {
+  border: 2px solid var(--btn-primary);
+}
+
+details.section {
+  border-color: var(--section-border, var(--border-color));
+  background: var(--section-bg, var(--row-bg));
+}
+details.section > summary {
+  background: var(--section-header-bg, var(--row-bg));
+  color: var(--section-header-text, var(--text-main));
+}
+details.section > summary:hover {
+  background: var(--header-hover);
+}
+details.section label {
+  color: var(--label-text, var(--text-main));
+}
+
+.field-hint {
+  color: var(--field-hint, var(--text-sub));
+}
+
+.tab-button.active {
+  border-bottom: 2px solid var(--tab-active-text);
+  margin-bottom: -2px;
+}
+
+::placeholder {
+  color: var(--input-placeholder);
+  opacity: 1;
+}
+
+details.section input[type="text"]:focus-visible,
+details.section input[type="number"]:focus-visible,
+details.section select:focus-visible {
+  border-color: var(--input-border-focus, var(--focus-ring));
+}
+
+/* Disabled controls use the disabled tokens (WCAG exempts disabled controls from contrast checks). */
+.actions button:disabled,
+button[data-action]:disabled,
+button:disabled,
+select:disabled,
+input:disabled:not([type="checkbox"]) {
+  background: var(--disabled-bg, var(--row-hover));
+  color: var(--disabled-text, var(--text-sub));
+  cursor: not-allowed;
+  opacity: 1;
+}
+button:disabled:hover {
+  background: var(--disabled-bg, var(--row-hover));
+}
+
+/* Destructive actions: same treatment as the rest of the fleet's Themes tabs. */
+#theme-remove:not(:disabled),
+#theme-factory-reset,
+button[data-action="factory_reset"] {
+  color: var(--text-danger);
+  border-color: var(--text-danger);
+}
+/* Standard secondary button class: 1px --input-border outline keeps it visible even when its fill is
+   close to the surface behind it. */
+.btn-secondary {
+  background: var(--btn-secondary);
+  color: var(--btn-secondary-text);
+  border: 1px solid var(--input-border);
+}
+.btn-secondary:hover:not(:disabled) {
+  background: var(--btn-secondary-hover);
+}
+.btn-danger {
+  background: var(--btn-danger, #b02a37);
+  color: var(--btn-danger-text, #ffffff);
+}
+.btn-danger:hover:not(:disabled) {
+  background: var(--btn-danger-hover, #8f2230);
+}
+
+a {
+  color: var(--link, var(--tab-active-text));
+}
+a:hover {
+  color: var(--link-hover, var(--link, var(--tab-active-text)));
+}
+
+.result-text {
+  background: var(--code-bg, var(--input-bg));
+  color: var(--code-text, var(--input-text));
+  border-color: var(--border-color);
+}
+
+.info-icon .tooltip {
+  background: var(--tooltip-bg, var(--text-main));
+  color: var(--tooltip-text, var(--bg-body));
+}
+
+.notification.warning {
+  background: var(--status-warning-bg, var(--banner-warning-bg));
+  color: var(--status-warning-text, var(--banner-warning-text));
+}
+
+progress {
+  -webkit-appearance: none;
+  appearance: none;
+  border: none;
+  border-radius: 4px;
+  background: var(--progress-track, var(--toggle-bg));
+}
+progress::-webkit-progress-bar {
+  background: var(--progress-track, var(--toggle-bg));
+  border-radius: 4px;
+}
+progress::-webkit-progress-value {
+  background: var(--progress-fill, var(--btn-primary));
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: var(--scrollbar-track, var(--bg-body)); }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb, var(--border-color)); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover, var(--text-sub)); }
+::-webkit-scrollbar-corner { background: var(--scrollbar-track, var(--bg-body)); }
+
+::selection {
+  background: var(--selection-bg, var(--btn-primary));
+  color: var(--selection-text, var(--btn-primary-text));
+}

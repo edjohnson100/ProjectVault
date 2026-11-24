@@ -1,0 +1,39 @@
+# Next Chat
+
+_Last updated: 2026-11-10_
+
+## Start here
+ProjectVault v2.0.0 (formerly ProjectExporter) is a working Fusion add-in (HTML palette) that backs up cloud projects to a local folder. Read `CLAUDE.md` (layout, fragile behaviors) and `Archive/!Dev_Notes.md` (API facts, benchmark, design formats, competition, decisions) first. Nothing has been committed, tagged or pushed; do not do so until Ed says to.
+
+## What exists
+- `ProjectExporter.py` -> `commands/PaletteCommand.py` (palette, bridge, profiles, themes) -> `lib/exporter.py` (export engine, `run_export`) and `lib/report.py` (reports, `!Project_Export_Log.txt`).
+- Palette: Backup tab (project/folder dropdowns loaded only on "Load list", destination with live preview, **Design formats** (f3d/STEP/STL/3MF), skip-up-to-date, include other files, drawing handling, profiles) and Themes tab (Theme Designer Pro v1.6.1). Start Backup is pinned to the bottom.
+- Docs are current as of 2026-11-10: README, CHANGELOG, Release Notes (v2.0.0 draft), Dev Notes, CLAUDE.md.
+
+## Sketch-only detection (verified 2026-11-10)
+`has_visible_bodies()` in `lib/exporter.py` skips STEP/STL/3MF for sketch-only designs ("3DP Nozzle", "Dinosaur 3D Puzzle 2.8mm") and lists them under "no visible bodies" in the report; the bogus stale list is gone. Optional follow-ups: a Low/Medium/High mesh refinement dropdown (default High); reuse the no-bodies check in Inventory/Health later.
+
+## Palette progress panel and stepped backup (Stop verified 2026-11-10)
+The backup now runs as a generator stepped by custom events (see Dev_Notes: Stop must be stepped), because palette messages are not delivered during a long handler. Test Stop during counting and during skipping; send the timestamped Text Commands lines if it still fails.
+Counters (Exported/Skipped/Failed/No bodies) and a "Stop after next export" button in the pinned bar (`resources/*`, `exporter.request_stop`, `PaletteCommand` `stop_backup`). Test in Fusion: counters update, Stop ends the run after the current file and the report says cancelled, button resets for the next run. If Stop doesn't register (click only delivered during `adsk.doEvents()`), see Dev_Notes. The native Fusion progress dialog was removed (it blocked palette clicks, which is why Stop did not respond); re-test Stop without it. Ed chose an in-palette panel over a second palette window.
+
+## Next phase (approved plan: `C:\Users\edjoh\.claude\plans\yes-that-folder-selection-reflective-babbage.md`)
+1. **Catalog + Search tab** (biggest new value and Ed's main differentiator): crawl the hub once into a local JSON catalog (name, extension, project, cloud folder path, `dateModified`, version, `hasChildReferences`), refresh incrementally, search/filter locally. Cloud reads can hang Fusion on large hubs: keep every crawl user-triggered and chunked with `adsk.doEvents()`.
+2. Backup polish: per-export manifest (cloud id, `dateModified`, version, local path) to replace the mtime heuristic.
+3. Inventory and Health tabs, then Verify/restore.
+
+## In flight / pending
+- **Version:** stays 2.0.0 until the first release (decided 2026-11-10); nothing committed, tagged or pushed.
+- **Renamed to ProjectVault (decided 2026-11-23):** files, README (with trademark footnote), CHANGELOG, CLAUDE.md, release notes updated; GUID kept. Ed must rename the folder `ProjectExporter` -> `ProjectVault` (Fusion needs folder = .py = .manifest name) and re-add it in Fusion. Old notes follow:
+- **(old) Rename:** no "Fusion"/"Autodesk"/"DWG" in the name (Autodesk trademark policy, verified; see Dev_Notes and `Archive/New Name Discussion.md`); add the policy footnote to README/release notes; shortlist Project Vault / Project Atlas, with Fusion in the tagline. Original notes: Ed is working on the **app icon** and may **rename** the add-in. Name ideas given: ProjectVault (recommended), CloudKeeper, DesignDepot, FusionLifeboat, ProjectPilot, DesignFinder, ProjectAtlas. Since the competition (Project-Archiver) already covers export, a name signalling search/dashboard fits better. If renamed, do the full rename pass listed in `!Dev_Notes.md` (open items) and keep the GUID.
+- **Timeline Exporter:** decided to be a separate add-in (see Dev_Notes). Handoff brief: `Archive/Fusion_Timeline_Exporter_Handoff_Prompt.md`. Not started.
+- Still to test live: the live theme checklist (see Dev_Notes), the Open log file / folder buttons, and the "Exported N file(s)" list on a normal full run.
+- README could get a short "Similar tools" note (Project-Archiver) once the positioning is settled.
+- The Fusion_Addins **template** still needs the Theme Designer v1.6.1 theme update; Ed will do that in a separate session. This repo's `style.css` theme section, the theme section of `script.js`, and the migration code in `PaletteCommand.py` can be lifted.
+- Footer date "November 2026" is hardcoded in the palette HTML (correct for now).
+
+## Ed's preferences seen so far
+- Wants clicks, not typing: dropdowns and buttons over free-text fields.
+- Wants full detail logged (Text Commands window and the log file) with capped previews in dialogs.
+- Prefers recommendations with a clear default over option surveys; keep replies short.
+- Normal mesh export setting is High refinement; mesh exports apply to the whole design (all visible bodies, one file).

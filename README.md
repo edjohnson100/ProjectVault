@@ -1,0 +1,115 @@
+# ProjectVault
+**Version:** 2.0.0
+
+**Author:** Ed Johnson (Making With An EdJ)
+
+**Back up an entire Fusion cloud project (or any folder in it) to your local drive, from a dockable palette.**
+
+<img src="ProjectVaultAppIcon.png" alt="App Icon" width="300">
+
+## Introduction: The "Why" and "What"
+
+Fusion stores your designs in the cloud, and exporting them by hand means opening each file and saving a local copy one at a time. That gets old fast when a project has hundreds of designs spread across nested folders.
+
+**ProjectVault** is an add-in that crawls a cloud project and exports every design to your computer, recreating the cloud folder structure locally. Repeat backups are fast, because designs that haven't changed are skipped without being opened.
+
+* **Whole-project or single-folder export:** Back up the entire project, or pick a single folder (such as `Folder/Subfolder`) from a dropdown.
+* **Fast repeat backups:** Skip files that are already up to date. In testing, a 313-design project took about 5 minutes on a repeat pass, compared with 46 minutes for the first full export.
+* **Non-design files too:** Optionally download txt, csv, zip, image and other uploaded files alongside your designs.
+* **Drawings:** Drawings can't be downloaded, so they can be opened and exported to PDF (and DXF/DWG where the API allows), or opened for you to export by hand.
+* **Design archives:** Designs are exported as Fusion archive (`.f3d`) files. Designs with linked external components are saved as `Name.f3z.f3d` so Fusion recognizes them when you upload them again. These keep their links to the original designs but, unlike a true `.f3z`, do not embed the referenced parts.
+* **Optional STEP, STL and 3MF:** Tick the formats you want alongside (or instead of) the `.f3d`. Each exports the whole design as a single file with all visible bodies; STL and 3MF use high mesh refinement. STEP also carries the geometry of linked components.
+* **Reports and a running log:** A progress panel with live counters and a Stop button runs during the export. The full report (counts, linked assemblies, failures, elapsed time) goes to the Text Commands window and is appended to `!Project_Export_Log.txt` in the export folder.
+* **Backup profiles and themes:** Save your settings as named profiles, and choose from the seven standard themes (plus System).
+
+---
+## ✨ What's New in v2.0.0
+
+* **Now an add-in with a dockable palette:** The step-by-step prompts of v1 are now fields on a **Backup** tab, with the **Start Backup** button and progress bar pinned to the bottom of the palette.
+* **Pick, don't type:** The project and folder fields are dropdowns, with **Use current** for the project open in the Data Panel. The cloud lists load only when you click **Load list**, because reading a large hub can pause Fusion.
+* **Clear destination:** The destination is labeled as the *parent* folder, and a live line shows the exact folder the backup will use.
+* **Backup profiles:** Save and reload your backup settings by name.
+* **Design formats:** Export STEP, STL and 3MF alongside the Fusion archive. Sketch-only designs are detected and reported instead of failing.
+* **Live progress and Stop:** Counters for exported, skipped, failed and no-body designs, and a **Stop after next export** button. A stopped run is recorded in the report and log.
+* **Open the log in one click:** **Open log file** and **Open log folder** buttons under **Last backup result**.
+* **Standard themes:** Seven themes plus System, with theme import and export compatible with Theme Designer Pro.
+* **Reminder:** Install it as an **add-in** (`API\AddIns`), not a script.
+
+*For older release notes, please see the **CHANGELOG**.*
+
+## Installation
+
+### Manual Installation Options
+
+This add-in requires a quick manual installation. You can choose to install it in Fusion's default add-ins directory or a custom folder of your choice.
+
+#### Option 1: Install in the Default Fusion Directory
+1. **Download:** Download the source code as a ZIP file and extract it. If the extracted folder isn't named `ProjectVault` (for example `ProjectVault-main`), rename it to `ProjectVault`.
+2. **Move the Folder:** Move the entire `ProjectVault` folder into your native Fusion add-ins directory:
+   * **Windows:** `%appdata%\Autodesk\Autodesk Fusion 360\API\AddIns`
+   * **Mac:** `~/Library/Application Support/Autodesk/Autodesk Fusion 360/API/AddIns`
+3. **Open Fusion:** Press `Shift + S` to open the **Scripts and Add-Ins** dialog.
+4. **Run the Add-in:** Make sure the **Add-ins** filter checkbox is checked. You should see **ProjectVault** in the list. Check **Run on startup** if you like, then click the **Run** icon. A **ProjectVault** button appears in the toolbar (Solid > Create) and opens the palette.
+
+#### Option 2: Install in a Custom Directory
+1. **Download:** Download the source code as a ZIP file and extract it. If the extracted folder isn't named `ProjectVault`, rename it to `ProjectVault`.
+2. **Organize:** Create a dedicated folder on your computer for your Fusion tools (e.g., `Documents\Fusion_Tools`) and move the `ProjectVault` folder inside it.
+3. **Open Fusion:** Press `Shift + S` to open the **Scripts and Add-Ins** dialog.
+4. **Add the Add-in:** Click the grey **"+"** icon next to the search box at the top of the dialog and select **Script or add-in from device**.
+5. **Locate:** Navigate to your custom folder, select the `ProjectVault` folder, and click **Select Folder**.
+6. **Run the Add-in:** Make sure the **Add-ins** filter checkbox is checked. You should now see **ProjectVault** listed. Check **Run on startup** if you like, then click the **Run** icon.
+
+## Using ProjectVault
+
+Click the **ProjectVault** toolbar button to open the palette. The **Backup** tab has these fields:
+
+1. **Cloud project.** A dropdown that starts with just the project active in the Data Panel. **Use current** re-fills it from whatever is open in the Data Panel now. **Load list** reads every project in your hub into the dropdown when you want a different one (this can pause Fusion on a large hub, so it only happens when you click).
+2. **Folder (optional).** Starts as **(Entire project)**, which backs up everything from the root. Click **Load list** to read the selected project's folders (as `Folder/Subfolder` paths) and pick a single one. When it finishes, the hint shows how many folders and designs were found, such as "42 folder(s), 313 design(s) loaded." Like the project list, this only happens when you click, because it can pause Fusion on a large project.
+3. **Local parent folder.** Type a path or click **Browse...**. This is the *parent*: a subfolder named after the cloud project (plus matching subfolders for a chosen folder) is created inside it, and a line under the field shows the exact path the backup will use.
+4. **Design formats.** Fusion archive (.f3d) is on by default; add STEP, STL and/or 3MF if you want them. Each is one file per design (`Name.step`, `Name.stl`, `Name.3mf`) next to the `.f3d`. At least one format must be selected. Designs with no visible bodies (for example sketch-only designs made for a DXF) get only the `.f3d`; they are listed in the report.
+5. **Skip files that are already up to date.** Much faster for repeat backups, since unchanged designs are never opened. A design is skipped only when every selected format is current, so adding STEP later creates just the STEP files. Turn it off to overwrite everything.
+6. **Also download non-design files.** Downloads txt, csv, zip, image and other uploaded files alongside your designs.
+7. **Drawings.** Drawings can't be downloaded, so choose to skip them, open and auto-export them (PDF, DXF and/or DWG), or open them and leave them open for a manual export.
+
+Click **Start Backup**. Progress shows in the palette, and the result appears under **Last backup result**, with buttons to open the log file or its folder. The complete report is also written to the Text Commands window and appended to `!Project_Export_Log.txt` in the project's export folder.
+
+**Backup profiles** let you save the current settings under a name and load them later. The **Themes** tab has the theme picker, font settings, and theme import and export.
+
+### Good to know
+
+* **Linked assemblies:** A design with linked external components is saved as `Name.f3z.f3d`. It keeps its links to the original designs but does not embed the referenced parts, so it won't restore on its own if the cloud originals are deleted. The report lists these designs, so you can export them by hand as true F3Z files from Fusion's own export if you want a self-contained backup.
+* **Drawings:** PDF export is the dependable option. DXF and DWG are preview features of the Fusion API, and exporting a drawing's tables as CSV isn't available through the API.
+* **Tip:** Each design is briefly opened in Fusion during export, so a first backup of a large project can take a while. Use **Stop after next export** in the palette to stop early. It takes effect at the next file that actually exports (up-to-date files are skipped past first); anything already exported is kept.
+* **Tip:** Characters that are illegal in file names (`\ / : * ? " < > |`) are stripped from folder and file names automatically.
+
+## Tech Stack
+
+For the fellow coders and makers out there, here is how ProjectVault was built:
+
+* **Language:** Python (Fusion API)
+* **Interface:** Dockable HTML palette (HTML/CSS/JavaScript) with Fusion's native folder dialog
+* **Data Storage:** Exported files go to the local folder you choose. Palette position, theme and saved backup profiles are stored as small JSON files in the add-in folder.
+
+## Acknowledgements & Credits
+
+* **Developer:** Ed Johnson ([Making With An EdJ](https://www.youtube.com/@makingwithanedj))
+* **AI Assistance:** Developed with coding assistance from Anthropic's Claude (and, for the original script, Google's Gemini 3.1 Pro model).
+* **Lucy (The Cavachon Puppy):**
+***Chief Wellness Officer & Director of Mandatory Breaks***
+    * Thank you for ensuring I maintained healthy circulation by interrupting my deep coding sessions with urgent requests for play.
+* **License:** Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License.
+
+---
+
+## ❤️ Support the Maker (and Lucy!)
+
+I develop these tools to improve my own workflows and love sharing them with the community. If you find ProjectVault useful and want to say thanks, feel free to **buy Lucy a dog treat on Ko-fi**!
+
+***
+
+*ProjectVault is an independent add-in and is not affiliated with or endorsed by Autodesk. Autodesk and Fusion are trademarks of Autodesk, Inc.*
+
+***
+
+*Happy Making!*
+*— EdJ*
