@@ -484,6 +484,23 @@ def _run_export(app, ui, options, on_progress=None):
             })
         adsk.doEvents()
 
+    drawing_warned = [False]
+
+    def warn_palette_will_close():
+        """Opening a drawing makes Fusion close the palette. Say so once per batch, just before
+        the first drawing opens (only when one is really about to be processed)."""
+        if drawing_warned[0]:
+            return
+        drawing_warned[0] = True
+        try:
+            ui.messageBox(
+                "This backup includes drawings. When the first drawing opens, Fusion will close "
+                "the ProjectVault palette.\n\nThe backup will keep running. The report is written "
+                "to the Text Commands window and to the export folder's log file when it finishes.",
+                "ProjectVault")
+        except Exception:
+            pass
+
     def handle_non_design(data_file, local_dir):
         download_path = os.path.join(local_dir, local_file_name(data_file))
         if skip_up_to_date and is_up_to_date(download_path, data_file):
@@ -509,6 +526,7 @@ def _run_export(app, ui, options, on_progress=None):
             elif drawing_mode == "skip":
                 result.failed_files.append(f"{data_file.name} (drawing skipped)")
             elif drawing_mode == "open":
+                warn_palette_will_close()
                 report(f"Opening drawing: {data_file.name}")
                 try:
                     app.documents.open(data_file, True)  # intentionally left open
@@ -520,6 +538,7 @@ def _run_export(app, ui, options, on_progress=None):
                 if skip_up_to_date and all(is_up_to_date(p, data_file) for p in paths.values()):
                     result.skipped_count += 1
                 else:
+                    warn_palette_will_close()
                     report(f"Exporting drawing: {data_file.name}")
                     done_formats, errs = export_drawing(app, data_file, local_dir, drawing_formats)
                     if done_formats:

@@ -439,18 +439,40 @@ def _backup_step():
         _run['gen'] = None
         exporter.clear_run_state()
         app.log(f'{config.CMD_NAME} backup failed:\n{traceback.format_exc()}')
-        try:
-            _send(palette, 'backup_status', {'running': False})
-            _send(palette, 'notification', {'type': 'error', 'message': 'The backup failed, see the Text Commands window'})
-        except Exception:
-            pass
+        _try_send('backup_status', {'running': False})
+        _try_send('notification', {'type': 'error', 'message': 'The backup failed, see the Text Commands window'})
+
+
+def _live_palette():
+    """A fresh palette handle, or None if it is gone or hidden. Handles captured at the start
+    of a run go stale when Fusion closes the palette (opening a drawing can do that)."""
+    try:
+        palette = ui.palettes.itemById(config.PALETTE_ID)
+        return palette if palette and palette.isVisible else None
+    except Exception:
+        return None
+
+
+def _try_send(action: str, payload: dict) -> bool:
+    palette = _live_palette()
+    if palette is None:
+        return False
+    try:
+        _send(palette, action, payload)
+        return True
+    except Exception:
+        return False
 
 
 def _finish_backup(palette, result):
+    # Reports and the log file come first and never depend on the palette: it may have been
+    # closed mid-run (opening a drawing does this), and the user still needs the log.
     try:
-        _send(palette, 'backup_status', {'running': False})
         if result.error:
-            _send(palette, 'notification', {'type': 'error', 'message': result.error})
+            sent = _try_send('backup_status', {'running': False})
+            sent = _try_send('notification', {'type': 'error', 'message': result.error}) and sent
+            if not sent:
+                app.log(f'[{config.ADDIN_NAME}] Backup error: {result.error}')
             return
 
         preview_text, full_text = report.build_reports(result)
@@ -460,12 +482,19 @@ def _finish_backup(palette, result):
             app.log(f'[{config.ADDIN_NAME}] Could not write {report.LOG_FILE_NAME}: {log_error}')
         global _last_log_dir
         _last_log_dir = result.root_export_dir if not log_error else ''
-        _send(palette, 'backup_result', {'text': preview_text, 'failed': len(result.failed_files),
-                                         'hasLog': bool(_last_log_dir)})
-        _send(palette, 'notification', {
+
+        _try_send('backup_status', {'running': False})
+        shown = _try_send('backup_result', {'text': preview_text, 'failed': len(result.failed_files),
+                                            'hasLog': bool(_last_log_dir)})
+        _try_send('notification', {
             'type': 'success' if not result.failed_files else 'info',
             'message': 'Backup stopped' if result.cancelled else 'Export complete',
         })
+        if not shown:
+            log_file = os.path.join(_last_log_dir, report.LOG_FILE_NAME) if _last_log_dir else ''
+            where = ' Log: ' + log_file if log_file else ''
+            ui.messageBox(f'The backup finished, but the {config.CMD_NAME} palette was closed.{where}',
+                          config.CMD_NAME)
     except Exception:
         app.log(f'{config.CMD_NAME} finishing the backup failed:\n{traceback.format_exc()}')
 
