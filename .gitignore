@@ -69,3 +69,5 @@ imported_themes.json
 commandConfig/ui_defaults.json
 commandConfig/common.json
 commandConfig/presets/
+catalog.json
+catalog.json.tmp

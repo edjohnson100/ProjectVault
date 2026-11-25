@@ -52,6 +52,9 @@ window.fusionJavaScriptHandler = {
         case 'folder_list': onFolderList(data); break;
         case 'backup_status': onBackupStatus(data); break;
         case 'backup_result': onBackupResult(data); break;
+        case 'catalog_state': onCatalogState(data); break;
+        case 'index_status': onIndexStatus(data); break;
+        case 'search_results': onSearchResults(data); break;
         case 'notification': showNotification(data); break;
         case 'theme_imported': onThemeImported(data); break;
         case 'init_data': onInitData(data); break;
@@ -139,18 +142,167 @@ function setLoading(buttonId, hintId, loading, message) {
 }
 
 function loadProjects() {
-  setLoading('backup-load-projects', 'backup-project-hint', true,
-    'Loading projects... Fusion may pause until this finishes.');
+  const msg = 'Loading projects... Fusion may pause until this finishes.';
+  setLoading('backup-load-projects', 'backup-project-hint', true, msg);
+  setLoading('index-load-projects', 'index-project-hint', true, msg);
   sendToFusion('list_projects', {});
 }
 
 function onProjectList(data) {
   state.projects = data.projects || [];
-  const select = document.getElementById('backup.project');
-  if (select) setSelectOptions(select, state.projects, '(Select a project)');
-  setLoading('backup-load-projects', 'backup-project-hint', false,
-    `${state.projects.length} project(s) loaded.`);
+  ['backup.project', 'index-project'].forEach(id => {
+    const select = document.getElementById(id);
+    if (select) setSelectOptions(select, state.projects, '(Select a project)');
+  });
+  const msg = `${state.projects.length} project(s) loaded.`;
+  setLoading('backup-load-projects', 'backup-project-hint', false, msg);
+  setLoading('index-load-projects', 'index-project-hint', false, msg);
 }
+
+// --------------------------------------------------------------------------
+// Search tab: the catalog is stored and searched in Python (local file, no cloud
+// reads); the page only sends the filters and draws the capped result list.
+// --------------------------------------------------------------------------
+let searchSeq = 0;
+let searchTimer = null;
+
+function onCatalogState(data) {
+  state.catalog = data.projects || [];
+  const indexSel = document.getElementById('index-project');
+  if (indexSel && !indexSel.value && data.activeProject) {
+    ensureOption(indexSel, data.activeProject);
+    indexSel.value = data.activeProject;
+  }
+  const filter = document.getElementById('search-project');
+  if (filter) {
+    const keep = filter.value;
+    filter.innerHTML = '';
+    const all = document.createElement('option');
+    all.value = '';
+    all.textContent = 'All indexed projects';
+    filter.appendChild(all);
+    state.catalog.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.name;
+      filter.appendChild(opt);
+    });
+    filter.value = state.catalog.some(p => p.id === keep) ? keep : '';
+  }
+  renderIndexList();
+  runSearch();
+}
+
+function renderIndexList() {
+  const box = document.getElementById('index-list');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!state.catalog.length) {
+    const hint = document.createElement('span');
+    hint.className = 'field-hint';
+    hint.textContent = 'Nothing indexed yet.';
+    box.appendChild(hint);
+    return;
+  }
+  state.catalog.forEach(p => {
+    const row = document.createElement('div');
+    row.className = 'index-row';
+    const text = document.createElement('div');
+    const when = p.indexedAt ? new Date(p.indexedAt * 1000).toLocaleDateString() : '';
+    const title = document.createElement('b');
+    title.textContent = p.name;
+    const meta = document.createElement('span');
+    meta.className = 'field-hint';
+    meta.textContent = `${p.count} files, indexed ${when}`;
+    text.append(title, meta);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = 'Remove';
+    remove.title = 'Remove this project from the local catalog (nothing in the cloud changes)';
+    remove.addEventListener('click', () => {
+      showConfirmModal('Remove from catalog', `Remove "${p.name}" from the local catalog? Nothing in the cloud changes; you can index it again.`)
+        .then(ok => { if (ok) sendToFusion('remove_indexed', { id: p.id }); });
+    });
+    row.append(text, remove);
+    box.appendChild(row);
+  });
+}
+
+function onIndexStatus(data) {
+  const running = !!data.running;
+  const start = document.getElementById('index-start');
+  const stop = document.getElementById('index-stop');
+  const block = document.getElementById('index-progress');
+  const text = document.getElementById('index-progress-text');
+  if (start) start.disabled = running;
+  if (stop) { stop.disabled = !running; stop.textContent = 'Stop'; }
+  if (block) block.classList.toggle('hidden', !running);
+  if (running && text) text.textContent = `${data.message || ''} (${data.count || 0} files found)`;
+}
+
+function runSearch() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    searchSeq += 1;
+    sendToFusion('search', {
+      seq: searchSeq,
+      query: document.getElementById('search-query')?.value || '',
+      project: document.getElementById('search-project')?.value || '',
+      kind: document.getElementById('search-kind')?.value || '',
+      days: parseInt(document.getElementById('search-days')?.value || '0', 10),
+      sort: document.getElementById('search-sort')?.value || 'name',
+    });
+  }, 180);
+}
+
+const KIND_LABELS = { design: 'Design', assembly: 'Linked assembly', drawing: 'Drawing', other: 'File' };
+
+function onSearchResults(data) {
+  if (data.seq !== searchSeq) return; // a newer search is already in flight
+  const box = document.getElementById('search-results');
+  const count = document.getElementById('search-count');
+  if (!box || !count) return;
+  box.innerHTML = '';
+  if (!state.catalog || !state.catalog.length) {
+    count.textContent = 'Index a project below to start searching.';
+    return;
+  }
+  const shown = (data.results || []).length;
+  count.textContent = data.total === 0 ? 'No matches.'
+    : (data.total > shown ? `Showing the first ${shown} of ${data.total} matches. Type more to narrow it down.`
+                          : `${data.total} match${data.total === 1 ? '' : 'es'}.`);
+  (data.results || []).forEach(r => {
+    const card = document.createElement('div');
+    card.className = 'result-row';
+    const main = document.createElement('div');
+    main.className = 'result-main';
+    const name = document.createElement('div');
+    name.className = 'result-name';
+    name.textContent = r.name;
+    const badge = document.createElement('span');
+    badge.className = 'badge';
+    badge.textContent = KIND_LABELS[r.kind] || 'File';
+    const path = document.createElement('div');
+    path.className = 'field-hint';
+    path.textContent = [r.project, r.folder].filter(Boolean).join(' / ');
+    const meta = document.createElement('div');
+    meta.className = 'field-hint';
+    meta.textContent = [r.modified && `Modified ${r.modified}`, r.version && `v${r.version}`].filter(Boolean).join('  ');
+    main.append(name, path, meta);
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.textContent = 'Open';
+    open.title = 'Open this file in Fusion';
+    open.addEventListener('click', () => sendToFusion('open_file', { id: r.id }));
+    card.append(main, badge, open);
+    box.appendChild(card);
+  });
+}
+
+['search-query', 'search-project', 'search-kind', 'search-days', 'search-sort'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', runSearch);
+});
 
 // Use a folder list that was already loaded this session (no cloud read).
 function applyCachedFolders() {
@@ -405,6 +557,22 @@ document.addEventListener('click', (e) => {
   }
   if (action === 'load_folders') {
     loadFolders();
+    return;
+  }
+  if (action === 'index_project') {
+    const project = document.getElementById('index-project')?.value || '';
+    if (!project) {
+      showNotification({ type: 'error', message: 'Choose a project to index first' });
+      return;
+    }
+    onIndexStatus({ running: true, message: 'Starting... reading the project', count: 0 });
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => sendToFusion('index_project', { project: project }), 60)));
+    return;
+  }
+  if (action === 'stop_index') {
+    const stopBtn = document.getElementById('index-stop');
+    if (stopBtn) { stopBtn.disabled = true; stopBtn.textContent = 'Stopping...'; }
+    sendToFusion('stop_index', {});
     return;
   }
 

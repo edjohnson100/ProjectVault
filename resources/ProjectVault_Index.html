@@ -15,13 +15,74 @@
     </div>
 
     <div class="tabs">
-      <button class="tab-button active" data-tab="backup">Backup</button>
+      <button class="tab-button active" data-tab="search">Search</button>
+      <button class="tab-button" data-tab="backup">Backup</button>
       <button class="tab-button" data-tab="themes">Themes</button>
     </div>
 
     <div id="notification" class="notification hidden"></div>
 
-    <div id="tab-backup" class="tab-panel active">
+    <div id="tab-search" class="tab-panel active">
+      <details class="section" open>
+        <summary>Search your cloud files</summary>
+        <input type="search" id="search-query" placeholder="Type part of a name, folder or project..." autocomplete="off">
+        <div class="filter-grid">
+          <label>Project
+            <select id="search-project"><option value="">All indexed projects</option></select>
+          </label>
+          <label>Type
+            <select id="search-kind">
+              <option value="">Everything</option>
+              <option value="design">Designs</option>
+              <option value="assembly">Linked assemblies</option>
+              <option value="drawing">Drawings</option>
+              <option value="other">Other files</option>
+            </select>
+          </label>
+          <label>Modified
+            <select id="search-days">
+              <option value="0">Any time</option>
+              <option value="7">Last 7 days</option>
+              <option value="30">Last 30 days</option>
+              <option value="90">Last 90 days</option>
+              <option value="365">Last year</option>
+            </select>
+          </label>
+          <label>Sort by
+            <select id="search-sort">
+              <option value="name">Name</option>
+              <option value="modified">Newest first</option>
+            </select>
+          </label>
+        </div>
+        <span class="field-hint" id="search-count">Index a project below to start searching.</span>
+        <div id="search-results" class="results"></div>
+      </details>
+
+      <details class="section" id="index-section" open>
+        <summary>Index (the local catalog)</summary>
+        <span class="field-hint">Indexing reads every file in a project once and saves the list on this computer, so searching is instant and never touches the cloud. Re-index to pick up changes.</span>
+        <label for="index-project">Project to index</label>
+        <div class="field-row">
+          <select id="index-project" data-dynamic-options>
+            <option value="">(Select a project)</option>
+          </select>
+          <button type="button" id="index-load-projects" data-action="load_projects" data-tab="search" title="Read every project in your hub into this list (can be slow on a large hub)">Load list</button>
+        </div>
+        <span class="field-hint" id="index-project-hint">Shows the current Data Panel project. Click "Load list" to choose a different one.</span>
+        <div class="actions secondary">
+          <button type="button" id="index-start" data-action="index_project" data-tab="search">Index this project</button>
+          <button type="button" id="index-stop" data-action="stop_index" data-tab="search" disabled>Stop</button>
+        </div>
+        <div id="index-progress" class="progress-block hidden">
+          <progress id="index-progress-bar"></progress>
+          <span class="field-hint" id="index-progress-text"></span>
+        </div>
+        <div id="index-list" class="index-list"></div>
+      </details>
+    </div>
+
+    <div id="tab-backup" class="tab-panel">
       <details class="section" open>
         <summary>What to back up</summary>
         <label for="backup.project">Cloud project</label>
@@ -167,7 +228,7 @@
     <div class="pinned-bar" id="pinned-bar">
       <div id="backup-notification" class="notification hidden"></div>
 
-      <div id="pinned-backup">
+      <div id="pinned-backup" class="hidden">
         <div class="actions">
           <button type="button" id="backup-start" data-action="start_backup" data-tab="backup">Start Backup</button>
         </div>

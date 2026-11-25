@@ -667,6 +667,7 @@ details.section label {
 
 details.section input[type="number"],
 details.section input[type="text"],
+details.section input[type="search"],
 details.section select {
   width: 100%;
   padding: 4px 6px;
@@ -973,6 +974,7 @@ details.section label {
   opacity: 1;
 }
 
+details.section input[type="search"]:focus-visible,
 details.section input[type="text"]:focus-visible,
 details.section input[type="number"]:focus-visible,
 details.section select:focus-visible {
@@ -1067,4 +1069,85 @@ progress::-webkit-progress-value {
 ::selection {
   background: var(--selection-bg, var(--btn-primary));
   color: var(--selection-text, var(--btn-primary-text));
+}
+
+/* Search tab */
+.filter-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 8px;
+}
+
+.results {
+  margin-top: 6px;
+}
+
+.result-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--row-border);
+}
+
+.result-row:nth-child(even) {
+  background: var(--table-stripe-bg);
+}
+
+.result-row:hover {
+  background: var(--table-row-hover);
+}
+
+.result-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.result-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.result-row .field-hint {
+  margin-top: 0;
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  background: var(--badge-bg);
+  color: var(--badge-text);
+  border-radius: 10px;
+  padding: 1px 8px;
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
+.result-row button,
+.index-row button {
+  background: var(--btn-secondary);
+  color: var(--btn-secondary-text);
+  border: none;
+  border-radius: 4px;
+  padding: 3px 10px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: inherit;
+}
+
+.result-row button:hover:not(:disabled),
+.index-row button:hover:not(:disabled) {
+  background: var(--btn-secondary-hover);
+}
+
+.index-list {
+  margin-top: 8px;
+}
+
+.index-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  border-top: 1px solid var(--row-border);
 }

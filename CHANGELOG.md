@@ -4,6 +4,9 @@ All notable changes to **ProjectVault** are documented in this file.
 
 ## [2.0.0]
 
+### Added
+- **Search tab and local catalog.** Index a project once (Index section: pick a project, click **Index this project**) and ProjectVault saves a list of its files on this computer (`catalog.json`, not synced). Then search by name, folder or project as you type, and filter by project, type (design, linked assembly, drawing, other), modified date and sort order. Results open in Fusion with one click. Re-indexing reports how many files are new, changed or removed. Indexing runs in small steps with a Stop button, and is only ever started by you.
+
 ### Changed
 - Converted from a one-shot script into a Fusion add-in with a dockable palette, built on the standard add-in template (header, Themes tab, footer, theme import/export).
 - The old step-by-step prompts are now fields on the palette's **Backup** tab: project, folder, destination (with Browse), skip-if-up-to-date, include other files, and drawing handling.

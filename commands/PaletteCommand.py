@@ -21,6 +21,7 @@ from ..lib import appConfig
 from ..lib import configUtils
 from ..lib import exporter
 from ..lib import report
+from ..lib import catalog
 
 app = adsk.core.Application.get()
 ui = app.userInterface
@@ -252,14 +253,18 @@ def stop():
         _save_palette_geometry(palette)
         palette.deleteMe()
 
-    global _handlers, _backup_event_registered
+    global _handlers, _backup_event_registered, _catalog_event_registered
     _run['gen'] = None
+    _catalog_run['gen'] = None
     exporter.clear_run_state()
-    try:
-        app.unregisterCustomEvent(BACKUP_EVENT_ID)
-    except Exception:
-        pass
+    catalog.clear_run_state()
+    for event_id in (BACKUP_EVENT_ID, CATALOG_EVENT_ID):
+        try:
+            app.unregisterCustomEvent(event_id)
+        except Exception:
+            pass
     _backup_event_registered = False
+    _catalog_event_registered = False
     _handlers = []
 
 
@@ -465,6 +470,89 @@ def _finish_backup(palette, result):
         app.log(f'{config.CMD_NAME} finishing the backup failed:\n{traceback.format_exc()}')
 
 
+# ------------------------------------------------------------------------------
+# Catalog indexing: same stepping pattern as the backup (see above), own event.
+# ------------------------------------------------------------------------------
+CATALOG_EVENT_ID = f'{config.ADDIN_NAME}_catalog_step'
+_catalog_run = {'gen': None, 'palette': None}
+_catalog_event_registered = False
+
+
+class CatalogStepHandler(adsk.core.CustomEventHandler):
+    def notify(self, args):
+        _catalog_step()
+
+
+def _ensure_catalog_event():
+    global _catalog_event_registered
+    if _catalog_event_registered:
+        return
+    try:
+        app.unregisterCustomEvent(CATALOG_EVENT_ID)
+    except Exception:
+        pass
+    event = app.registerCustomEvent(CATALOG_EVENT_ID)
+    handler = CatalogStepHandler()
+    event.add(handler)
+    _handlers.append(handler)
+    _catalog_event_registered = True
+
+
+def _catalog_step():
+    gen = _catalog_run['gen']
+    palette = _catalog_run['palette']
+    if gen is None:
+        return
+    try:
+        next(gen)
+        app.fireCustomEvent(CATALOG_EVENT_ID)
+    except StopIteration as done:
+        _catalog_run['gen'] = None
+        _finish_index(palette, done.value or {})
+    except Exception:
+        _catalog_run['gen'] = None
+        catalog.clear_run_state()
+        app.log(f'{config.CMD_NAME} indexing failed:\n{traceback.format_exc()}')
+        try:
+            _send(palette, 'index_status', {'running': False})
+            _send(palette, 'notification', {'type': 'error', 'message': 'Indexing failed, see the Text Commands window'})
+        except Exception:
+            pass
+
+
+def _finish_index(palette, res):
+    try:
+        _send(palette, 'index_status', {'running': False})
+        if res.get('error'):
+            _send(palette, 'notification', {'type': 'error', 'message': res['error']})
+            return
+        if res.get('cancelled'):
+            _send(palette, 'notification', {'type': 'info', 'message': 'Indexing stopped; the previous index was kept'})
+            return
+        types = ', '.join(f'{k}: {v}' for k, v in sorted(res.get('types', {}).items()))
+        app.log(f"[{config.ADDIN_NAME}] Indexed '{res['name']}': {res['count']} files in "
+                f"{exporter.format_elapsed(res['elapsed'])} (extension=kind counts: {types})")
+        _send_catalog_state(palette)
+        if res['first']:
+            message = f"Indexed {res['count']} files in {res['name']}"
+        else:
+            message = (f"{res['name']}: {res['count']} files "
+                       f"({res['added']} new, {res['changed']} changed, {res['removed']} removed)")
+        _send(palette, 'notification', {'type': 'success', 'message': message})
+    except Exception:
+        app.log(f'{config.CMD_NAME} finishing the index failed:\n{traceback.format_exc()}')
+
+
+def _send_catalog_state(palette):
+    active_name = ''
+    try:
+        if app.data.activeProject:
+            active_name = app.data.activeProject.name
+    except Exception:
+        pass
+    _send(palette, 'catalog_state', {'projects': catalog.summary(), 'activeProject': active_name})
+
+
 class PaletteHtmlEventHandler(adsk.core.HTMLEventHandler):
     def notify(self, args):
         try:
@@ -491,6 +579,7 @@ class PaletteHtmlEventHandler(adsk.core.HTMLEventHandler):
                     'importedThemes': appConfig.load_imported_themes(),
                     'source': 'defaults',
                 })
+                _send_catalog_state(palette)  # local file + the Data Panel's active project: no cloud read
                 _send(palette, 'init_data', {'version': config.ADDIN_VERSION})
                 # The project and folder lists are NOT read here: on a large hub that can hang
                 # Fusion. The user loads each list on demand from the Backup tab.
@@ -553,6 +642,28 @@ class PaletteHtmlEventHandler(adsk.core.HTMLEventHandler):
                 elif not already:  # the page resends Stop every second; log only the first
                     app.log(f'[{config.ADDIN_NAME}] {now} Stop received' + (f' during: {at}' if at else '')
                             + '. The backup will stop after the next export.')
+
+            elif action == 'index_project':
+                self._handle_index_project(palette, data.get('project'))
+
+            elif action == 'stop_index':
+                catalog.request_stop()
+
+            elif action == 'remove_indexed':
+                if data.get('id'):
+                    catalog.remove_project(data.get('id'))
+                _send_catalog_state(palette)
+
+            elif action == 'search':
+                result = catalog.search(
+                    query=data.get('query', ''), project_id=data.get('project', ''),
+                    kind=data.get('kind', ''), max_age_days=int(data.get('days') or 0),
+                    sort=data.get('sort', 'name'))
+                result['seq'] = data.get('seq', 0)
+                _send(palette, 'search_results', result)
+
+            elif action == 'open_file':
+                self._handle_open_file(palette, data.get('id'))
 
             elif action == 'open_log':
                 self._open_log(palette, reveal_folder=False)
@@ -681,6 +792,40 @@ class PaletteHtmlEventHandler(adsk.core.HTMLEventHandler):
         _run['palette'] = palette
         _run['gen'] = exporter.run_export(app, ui, options, on_progress)
         app.fireCustomEvent(BACKUP_EVENT_ID)  # first step runs after this handler returns
+
+    # -- Catalog / Search -----------------------------------------------------
+    def _handle_index_project(self, palette, project_name):
+        project_name = (project_name or '').strip()
+        if not project_name:
+            _send(palette, 'notification', {'type': 'error', 'message': 'Choose a project to index first'})
+            return
+        if _catalog_run['gen'] is not None:
+            return  # already indexing
+
+        def on_progress(message, count, stats):
+            try:
+                _send(palette, 'index_status', {'running': True, 'message': message, 'count': count})
+            except Exception:
+                pass
+
+        _send(palette, 'index_status', {'running': True, 'message': 'Starting...', 'count': 0})
+        _ensure_catalog_event()
+        _catalog_run['palette'] = palette
+        _catalog_run['gen'] = catalog.crawl_project(app, project_name, on_progress)
+        app.fireCustomEvent(CATALOG_EVENT_ID)
+
+    def _handle_open_file(self, palette, file_id):
+        """Open a cataloged file in Fusion. The id comes from the catalog the page was shown."""
+        try:
+            data_file = app.data.findFileById(file_id) if file_id else None
+            if not data_file:
+                _send(palette, 'notification', {'type': 'error',
+                                                'message': 'That file was not found in the cloud (deleted or moved?). Re-index the project.'})
+                return
+            app.documents.open(data_file, True)
+        except Exception:
+            app.log(f'{config.CMD_NAME} open_file failed:\n{traceback.format_exc()}')
+            _send(palette, 'notification', {'type': 'error', 'message': 'Could not open the file, see the Text Commands window'})
 
     def _open_log(self, palette, reveal_folder):
         """Open the last backup's log in its associated app, or open its folder.
