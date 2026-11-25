@@ -251,6 +251,7 @@ function runSearch() {
       kind: document.getElementById('search-kind')?.value || '',
       days: parseInt(document.getElementById('search-days')?.value || '0', 10),
       sort: document.getElementById('search-sort')?.value || 'name',
+      changelog: document.getElementById('search-changelog')?.value || '',
     });
   }, 180);
 }
@@ -289,6 +290,22 @@ function onSearchResults(data) {
     meta.className = 'field-hint';
     meta.textContent = [r.modified && `Modified ${r.modified}`, r.version && `v${r.version}`].filter(Boolean).join('  ');
     main.append(name, path, meta);
+    const st = r.stats;
+    if (st) {
+      const log = document.createElement('div');
+      log.className = 'field-hint';
+      const total = (st.entries || 0) + (st.archived || 0);
+      log.textContent = total || st.milestones
+        ? `Changelog: ${st.entries || 0} active entr${st.entries === 1 ? 'y' : 'ies'}, ${st.milestones || 0} milestone${st.milestones === 1 ? '' : 's'} (${st.archived || 0} archived) · ${st.attrs || 0} attributes`
+        : `No changelog · ${st.attrs || 0} attributes`;
+      main.appendChild(log);
+      if (st.last && st.last.note) {
+        const last = document.createElement('div');
+        last.className = 'field-hint';
+        last.textContent = `Latest: ${[st.last.when, st.last.user].filter(Boolean).join(' ')} – ${st.last.note}`;
+        main.appendChild(last);
+      }
+    }
     const open = document.createElement('button');
     open.type = 'button';
     open.textContent = 'Open';
@@ -299,7 +316,7 @@ function onSearchResults(data) {
   });
 }
 
-['search-query', 'search-project', 'search-kind', 'search-days', 'search-sort'].forEach(id => {
+['search-query', 'search-project', 'search-kind', 'search-days', 'search-sort', 'search-changelog'].forEach(id => {
   const el = document.getElementById(id);
   if (el) el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', runSearch);
 });

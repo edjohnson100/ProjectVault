@@ -6,6 +6,7 @@ All notable changes to **ProjectVault** are documented in this file.
 
 ### Added
 - **Search tab and local catalog.** Index a project once (Index section: pick a project, click **Index this project**) and ProjectVault saves a list of its files on this computer (`catalog.json`, not synced). Then search by name, folder or project as you type, and filter by project, type (design, linked assembly, drawing, other), modified date and sort order. Results open in Fusion with one click. Re-indexing reports how many files are new, changed or removed. Indexing runs in small steps with a Stop button, and is only ever started by you.
+- **Changelog Sidecar stats in Search.** Whenever a backup opens a design, it also counts that design's Changelog Sidecar entries, milestones and attributes (saved in `design_stats.json`, not synced). Search gets a **Changelog** filter (has entries / scanned with none / not scanned yet), a **Most changelog entries** sort, and result rows showing the counts and the latest entry. A new Backup option, **Scan changelog attributes only**, opens each design just to read these stats without exporting anything or needing a destination. Designs skipped as up to date keep their previous stats.
 
 ### Changed
 - Converted from a one-shot script into a Fusion add-in with a dockable palette, built on the standard add-in template (header, Themes tab, footer, theme import/export).

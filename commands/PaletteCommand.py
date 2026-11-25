@@ -58,6 +58,7 @@ DEFAULT_BACKUP = {
     'drawingMode': 'skip',
     'drawingFormats': 'pdf',
     'skipUpToDate': True,
+    'scanOnly': False,
     'fmtF3d': True,
     'fmtStep': False,
     'fmtStl': False,
@@ -73,6 +74,8 @@ def validate_backup(form: dict) -> dict:
     fieldErrors = {}
     if not (form.get('project') or '').strip():
         fieldErrors['project'] = 'Enter a cloud project name'
+    if form.get('scanOnly'):
+        return {'valid': not fieldErrors, 'fieldErrors': fieldErrors, 'computed': {}}  # nothing is exported
     destination = (form.get('destination') or '').strip()
     if not destination:
         fieldErrors['destination'] = 'Choose a local destination folder'
@@ -477,11 +480,11 @@ def _finish_backup(palette, result):
 
         preview_text, full_text = report.build_reports(result)
         app.log(f'[{config.ADDIN_NAME}] Batch Export Complete' + chr(10) + full_text)
-        log_error = report.write_project_log(result.root_export_dir, full_text)
+        log_error = report.write_project_log(result.root_export_dir, full_text) if result.root_export_dir else None
         if log_error:
             app.log(f'[{config.ADDIN_NAME}] Could not write {report.LOG_FILE_NAME}: {log_error}')
         global _last_log_dir
-        _last_log_dir = result.root_export_dir if not log_error else ''
+        _last_log_dir = result.root_export_dir if result.root_export_dir and not log_error else ''
 
         _try_send('backup_status', {'running': False})
         shown = _try_send('backup_result', {'text': preview_text, 'failed': len(result.failed_files),
@@ -687,7 +690,8 @@ class PaletteHtmlEventHandler(adsk.core.HTMLEventHandler):
                 result = catalog.search(
                     query=data.get('query', ''), project_id=data.get('project', ''),
                     kind=data.get('kind', ''), max_age_days=int(data.get('days') or 0),
-                    sort=data.get('sort', 'name'))
+                    sort=data.get('sort', 'name'),
+                    changelog=data.get('changelog', ''))
                 result['seq'] = data.get('seq', 0)
                 _send(palette, 'search_results', result)
 
@@ -803,6 +807,7 @@ class PaletteHtmlEventHandler(adsk.core.HTMLEventHandler):
             drawing_mode=form.get('drawingMode'),
             drawing_formats=exporter.ExportOptions.parse_formats(form.get('drawingFormats')),
             skip_up_to_date=form.get('skipUpToDate'),
+            scan_only=form.get('scanOnly'),
             design_formats=[f for f, key in (('f3d', 'fmtF3d'), ('step', 'fmtStep'),
                                              ('stl', 'fmtStl'), ('3mf', 'fmt3mf')) if form.get(key)],
         )

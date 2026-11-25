@@ -71,3 +71,5 @@ commandConfig/common.json
 commandConfig/presets/
 catalog.json
 catalog.json.tmp
+design_stats.json
+design_stats.json.tmp

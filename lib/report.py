@@ -15,12 +15,16 @@ PREVIEW_CAP = 10
 def build_reports(result):
     """Return (preview_text, full_text) for an ExportResult."""
     header = f"Exported {result.exported_count} of {result.total_files} files to:\n{result.root_export_dir}"
-    if result.stopped_before_start:
+    if result.scan_only:
+        header = (f"Scanned {result.scanned_count} of {result.total_files} designs for changelog "
+                  "attributes. Nothing was exported.")
+    elif result.stopped_before_start:
         header = f"Destination: {result.root_export_dir}"
     elif result.skip_mode_used:
         header += f"\nExported {result.exported_count}, skipped {result.skipped_count} already up to date."
     if result.stop_clicked or result.cancelled:
-        processed = result.exported_count + result.skipped_count + len(result.opened_drawings)
+        processed = (result.exported_count + result.skipped_count + len(result.opened_drawings)
+                     + result.scanned_count)
         lines = ["BACKUP STOPPED BY USER"]
         if result.stopped_before_start:
             lines.append("Stop was clicked while the project was still being read and counted, "
@@ -41,6 +45,8 @@ def build_reports(result):
 
     # Each section is (title, items). The preview shows a capped list; the full report gets everything.
     sections = []
+    if result.stats_error:
+        sections.append(("Could not save the design stats (search will not show them):", [result.stats_error]))
     if result.linked_designs:
         sections.append((
             f"{len(result.linked_designs)} assembly design(s) have linked external components and were exported "

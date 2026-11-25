@@ -38,6 +38,19 @@ ProjectExporter v2.0.0 is a Fusion add-in (palette UI) converted in place from t
 - To verify in Fusion: (1) STL/3MF of a multi-body design is one file with all visible bodies; (2) a design with no bodies fails per format, not the whole run; (3) a linked assembly's STEP includes referenced geometry; (4) re-run with skip on after adding a format only creates the new files; (5) hidden bodies are really excluded.
 - Idea: Low/Medium/High mesh refinement dropdown (default High).
 
+## Drawings close the palette; palette handles go stale (2026-11-24, VERIFIED)
+- Opening a drawing document makes Fusion close the palette (it also happens when Ed opens one by hand). The backup keeps running because the add-in's custom-event stepping is independent of the palette; Fusion shows "busy" and the canvas flickers while each drawing opens and exports.
+- A palette object captured at run start becomes invalid: `sendInfoToHTML` then raises `RuntimeError: 3 : Cannot send information to native palette`. In v2.0.0 this fired in `_finish_backup` before the report and `!Project_Export_Log.txt` were written, so the log was lost. Rule: never hold a palette across a run. `_live_palette()` re-fetches by id and requires `isVisible`; `_try_send()` wraps it. Finish writes the report/log first, then tries to send; if the palette is gone it shows a message box with the log path. The per-file `on_progress` already swallowed send errors.
+- `exporter.warn_palette_will_close` (one message box per run, only when a drawing is really about to be opened, both "export" and "open" modes) tells the user before it happens.
+- Not done: reopening the palette automatically at the end of a run (the page would reload and lose in-memory state, so the result text would need to be re-sent after `get_defaults`).
+
+## Changelog Sidecar stats (2026-11-24, UNVERIFIED on real models)
+- The Sidecar (`D:\GitHub\ChangelogSidecar`) stores its data as attributes on the root component: group `EdJ_ChangelogSidecar_Group`; `EdJ_ChangelogSidecar_Data` = JSON list of `{timestamp, user, note}`; each milestone is another attribute named `archive_<YYYY-MM-DDTHHMMSS>` holding the archived list. Timestamp format is "YYYY-MM-DD - HH:MM:SS TZ" (the scraper keeps the first 21 chars).
+- Attributes can only be read from an open document, so stats are collected only where ProjectVault already opens designs: normal backups (`handle_design`, not for designs skipped as current) and scan-only mode (`ExportOptions.scan_only`: no destination, no skip logic, no other files, no export; `root_export_dir` is empty so no log file is written). Stats are merged into `design_stats.json` once per run in the `finally` of `_run_export`, so a Stop still saves them.
+- Stored per DataFile id: `entries`, `milestones`, `archived`, `attrs` (design + all components), `components`, `last{when,user,note}`, `scanned`. Joined to catalog results at search time (`catalog.search(changelog=, sort='entries')`), so re-indexing never touches them. Risk: if `DataFile.id` differs between the crawl and an open document's data file, results show no stats.
+- Lesson: shell heredocs in this environment turn backslash escapes (`
+`) into real characters when patching Python source; use the Edit tool for any edit that needs a literal backslash.
+
 ## Competition (checked 2026-11-10)
 - **Project-Archiver** (Patrick Rainsberry, github.com/tapnair/Project-Archiver): maintained add-in, v3.0.0, Apache 2.0. Exports STEP/IGES/SAT/SMT/STL/F3D, drawings (PDF/DXF/DWG), electronics, optionally all versions; project/folder/hub scope. Skips by file name only (changed designs are not re-exported), does not export non-design files, no search or dashboard, blocks Fusion during runs. Same linked-assembly F3D limitation as ours.
 - **ExportKit Pro** ($79, paid): its comparison page covers two other free scripts, not Project-Archiver; claims are vague and untested. Says nothing about search, linked designs or non-design files.

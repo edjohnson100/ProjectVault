@@ -48,10 +48,19 @@
               <option value="365">Last year</option>
             </select>
           </label>
+          <label>Changelog
+            <select id="search-changelog">
+              <option value="">Any</option>
+              <option value="has">Has changelog entries</option>
+              <option value="none">Scanned, no changelog</option>
+              <option value="unscanned">Designs not scanned yet</option>
+            </select>
+          </label>
           <label>Sort by
             <select id="search-sort">
               <option value="name">Name</option>
               <option value="modified">Newest first</option>
+              <option value="entries">Most changelog entries</option>
             </select>
           </label>
         </div>
@@ -144,6 +153,11 @@
           <input type="checkbox" id="backup.skipUpToDate">Skip files that are already up to date
         </label>
         <span class="field-hint">Faster for repeat backups: unchanged designs are never opened. Turn off to overwrite everything.</span>
+
+        <label for="backup.scanOnly">
+          <input type="checkbox" id="backup.scanOnly">Scan changelog attributes only (nothing is exported)
+        </label>
+        <span class="field-hint">Opens each design just to count its Changelog Sidecar entries and attributes so Search can filter on them. Needs no destination folder. Normal backups record these stats too, but only for designs they actually open (not skipped ones).</span>
 
         <label for="backup.includeOther">
           <input type="checkbox" id="backup.includeOther">Also download non-design files (txt, csv, zip, images, etc.)

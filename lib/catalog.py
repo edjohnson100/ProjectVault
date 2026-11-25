@@ -12,6 +12,7 @@ import json
 import datetime
 
 from . import exporter
+from . import design_stats
 
 CATALOG_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'catalog.json')
 CATALOG_VERSION = 1
@@ -185,10 +186,12 @@ def crawl_project(app, project_name, on_progress=None):
 # ------------------------------------------------------------------------------
 # Search
 # ------------------------------------------------------------------------------
-def search(query='', project_id='', kind='', max_age_days=0, sort='name', limit=MAX_RESULTS):
+def search(query='', project_id='', kind='', max_age_days=0, sort='name', limit=MAX_RESULTS, changelog=''):
     """Filter the stored records. Every word in `query` must appear in the name, folder or
-    project name (case-insensitive). Returns {'total': n, 'results': [...up to limit...]}."""
+    project name (case-insensitive). `changelog` filters on the scraped design stats: 'has' (entries or
+    milestones), 'none' (scanned, no changelog), 'unscanned'. Returns {'total': n, 'results': [...]}."""
     data = load()
+    stats_by_id = design_stats.load()
     words = [w for w in (query or '').lower().split() if w]
     cutoff = time.time() - max_age_days * 86400 if max_age_days else 0
     hits = []
@@ -201,6 +204,14 @@ def search(query='', project_id='', kind='', max_age_days=0, sort='name', limit=
                 continue
             if cutoff and rec.get('modified', 0) < cutoff:
                 continue
+            if changelog:
+                stats = stats_by_id.get(rec.get('id'))
+                if changelog == 'has' and not design_stats.has_changelog(stats):
+                    continue
+                if changelog == 'none' and (stats is None or design_stats.has_changelog(stats)):
+                    continue
+                if changelog == 'unscanned' and (stats is not None or rec.get('kind') != 'design'):
+                    continue
             if words:
                 hay = f"{rec.get('name', '')} {rec.get('folder', '')} {pname}".lower()
                 if not all(w in hay for w in words):
@@ -209,6 +220,9 @@ def search(query='', project_id='', kind='', max_age_days=0, sort='name', limit=
 
     if sort == 'modified':
         hits.sort(key=lambda h: h[1].get('modified', 0), reverse=True)
+    elif sort == 'entries':
+        hits.sort(key=lambda h: (-design_stats.total_entries(stats_by_id.get(h[1].get('id'))),
+                                 h[1].get('name', '').lower()))
     else:
         hits.sort(key=lambda h: (h[1].get('name', '').lower(), h[0].lower()))
 
@@ -218,6 +232,7 @@ def search(query='', project_id='', kind='', max_age_days=0, sort='name', limit=
             'id': rec.get('id', ''), 'name': rec.get('name', ''), 'kind': rec.get('kind', 'other'),
             'project': pname, 'folder': rec.get('folder', ''), 'links': rec.get('links', False),
             'modified': format_date(rec.get('modified', 0)), 'version': rec.get('version', 0),
+            'stats': stats_by_id.get(rec.get('id')),
         })
     return {'total': len(hits), 'results': results}
 

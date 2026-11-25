@@ -1,14 +1,20 @@
 # Next Chat
 
-_Last updated: 2026-11-10_
+_Last updated: 2026-11-24_
 
 ## Start here
-ProjectVault v2.0.0 (formerly ProjectExporter) is a working Fusion add-in (HTML palette) that backs up cloud projects to a local folder. Read `CLAUDE.md` (layout, fragile behaviors) and `Archive/!Dev_Notes.md` (API facts, benchmark, design formats, competition, decisions) first. Nothing has been committed, tagged or pushed; do not do so until Ed says to.
+ProjectVault v2.0.0 (formerly ProjectExporter) is a working Fusion add-in (HTML palette) that backs up cloud projects to a local folder. Read `CLAUDE.md` (layout, fragile behaviors) and `Archive/!Dev_Notes.md` (API facts, benchmark, design formats, competition, decisions) first. Work is committed and pushed to the private GitHub repo `edjohnson100/ProjectVault` (branch `main`); nothing is tagged or released. Commit and push only when Ed says so.
 
 ## What exists
 - `ProjectExporter.py` -> `commands/PaletteCommand.py` (palette, bridge, profiles, themes) -> `lib/exporter.py` (export engine, `run_export`) and `lib/report.py` (reports, `!Project_Export_Log.txt`).
 - Palette: Backup tab (project/folder dropdowns loaded only on "Load list", destination with live preview, **Design formats** (f3d/STEP/STL/3MF), skip-up-to-date, include other files, drawing handling, profiles) and Themes tab (Theme Designer Pro v1.6.1). Start Backup is pinned to the bottom.
 - Docs are current as of 2026-11-10: README, CHANGELOG, Release Notes (v2.0.0 draft), Dev Notes, CLAUDE.md.
+
+## Session 2026-11-24 (Search tested in Fusion; drawings + changelog stats added)
+- **Phase 1 (catalog + Search) works in Fusion** per Ed; committed and pushed.
+- **Drawings close the palette (verified live).** Opening a drawing makes Fusion close the palette; the backup keeps running. This used to crash `_finish_backup` (stale palette handle) before the report/log were written. Fixed: report and log are written first, sends go through `_try_send()` with a fresh lookup, and a message box shows the log path if the palette is gone. `run_export` also shows a one-time message box before the first drawing is processed (verified by Ed). Open idea: reopen the palette automatically when a backup finishes.
+- **Changelog Sidecar stats (built, Ed says the workflow "works" but will take getting used to).** `lib/design_stats.py` scrapes entries/milestones/attributes from designs a backup opens; `design_stats.json` is separate from the catalog; Search has a Changelog filter, a "Most changelog entries" sort and stat lines on rows; Backup tab has "Scan changelog attributes only" (no export, no destination). Still unverified: scraped counts against a model with known entries, and that `DataFile.id` matches between catalog and backup. If stats do not show in Search, check the id join first. Ideas: make the scan-only workflow easier to discover (e.g. a Search-tab button), re-scan only designs whose version changed.
+- Uncommitted at end of session: nothing (all pushed).
 
 ## Sketch-only detection (verified 2026-11-10)
 `has_visible_bodies()` in `lib/exporter.py` skips STEP/STL/3MF for sketch-only designs ("3DP Nozzle", "Dinosaur 3D Puzzle 2.8mm") and lists them under "no visible bodies" in the report; the bogus stale list is gone. Optional follow-ups: a Low/Medium/High mesh refinement dropdown (default High); reuse the no-bodies check in Inventory/Health later.

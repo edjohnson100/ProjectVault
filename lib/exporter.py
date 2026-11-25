@@ -9,6 +9,8 @@ import adsk.fusion
 import os
 import time
 
+from . import design_stats
+
 try:
     import adsk.drawing
 except ImportError:  # older Fusion builds without the drawing API
@@ -331,7 +333,7 @@ class ExportOptions:
 
     def __init__(self, project_name, folder_path="", dest_dir="", include_other_files=False,
                  drawing_mode="skip", drawing_formats=None, skip_up_to_date=False,
-                 design_formats=None):
+                 design_formats=None, scan_only=False):
         self.project_name = (project_name or "").strip()
         self.folder_path = (folder_path or "").strip()
         self.dest_dir = (dest_dir or "").strip()
@@ -341,6 +343,12 @@ class ExportOptions:
         if self.drawing_mode == "export" and not self.drawing_formats:
             self.drawing_mode = "skip"
         self.skip_up_to_date = bool(skip_up_to_date)
+        # Scan-only: open every design just to read its changelog stats; nothing is exported,
+        # so no destination is needed and skip-if-up-to-date / other files do not apply.
+        self.scan_only = bool(scan_only)
+        if self.scan_only:
+            self.skip_up_to_date = False
+            self.include_other_files = False
         self.design_formats = [f for f in (design_formats or ["f3d"]) if f in DESIGN_FORMATS] or ["f3d"]
 
     @staticmethod
@@ -366,6 +374,10 @@ class ExportResult:
         self.elapsed = 0.0
         self.cancelled = False
         self.stopped_before_start = False  # Stop clicked while reading/counting, before any export
+        self.scan_only = False
+        self.stats_error = None
+        self.scanned_count = 0        # designs opened for a stats scan
+        self.design_stats = {}        # {file_id: stats} gathered this run
         self.exported_files = []      # what was actually written: "Name (F3D, STEP, ...)"
         self.stop_clicked = False
         self.stop_clicked_at = ""     # progress message when Stop was clicked
@@ -415,7 +427,8 @@ def _run_export(app, ui, options, on_progress=None):
     if not options.project_name:
         result.error = "Enter a cloud project name."
         return result
-    if not options.dest_dir or not os.path.isdir(options.dest_dir):
+    result.scan_only = options.scan_only
+    if not options.scan_only and (not options.dest_dir or not os.path.isdir(options.dest_dir)):
         result.error = "Choose an existing local destination folder."
         return result
 
@@ -442,9 +455,12 @@ def _run_export(app, ui, options, on_progress=None):
     drawing_mode = options.drawing_mode
     drawing_formats = options.drawing_formats
     design_formats = options.design_formats
+    scan_only = options.scan_only
 
     # Top-level folder named after the project (or chosen subfolder)
-    if start_cloud_folder.isRoot:
+    if options.scan_only:
+        root_export_dir = ""  # nothing is written
+    elif start_cloud_folder.isRoot:
         root_export_dir = os.path.join(options.dest_dir, sanitize_name(target_project.name))
     else:
         root_export_dir = os.path.join(
@@ -476,7 +492,8 @@ def _run_export(app, ui, options, on_progress=None):
 
     def report(message):
         result.last_message = message
-        done = result.exported_count + result.skipped_count + len(result.opened_drawings)
+        done = (result.exported_count + result.skipped_count + len(result.opened_drawings)
+                + result.scanned_count)
         if on_progress:
             on_progress(message, done, result.total_files, {
                 'exported': result.exported_count, 'skipped': result.skipped_count,
@@ -547,6 +564,28 @@ def _run_export(app, ui, options, on_progress=None):
                     for err in errs:
                         result.failed_files.append(f"{data_file.name} ({err})")
 
+    def record_stats(data_file, design):
+        """Scrape the open design's changelog stats. Never fails the export."""
+        try:
+            if design and data_file.id:
+                result.design_stats[data_file.id] = design_stats.scan_design(design)
+        except Exception:
+            pass
+
+    def scan_design_only(data_file):
+        report(f"Scanning: {data_file.name}")
+        doc = None
+        try:
+            doc = app.documents.open(data_file, False)
+            design = adsk.fusion.Design.cast(doc.products.itemByProductType("DesignProductType"))
+            record_stats(data_file, design)
+            result.scanned_count += 1
+        except Exception as e:
+            result.failed_files.append(f"{data_file.name} ({str(e)})")
+        finally:
+            if doc:
+                doc.close(False)
+
     def handle_design(data_file, cloud_folder, local_dir):
         safe_file_name = sanitize_name(data_file.name)
         # Designs with linked external components are named ".f3z" so Fusion recognizes them
@@ -562,6 +601,10 @@ def _run_export(app, ui, options, on_progress=None):
         if data_file.hasChildReferences:
             folder_path = get_relative_folder_path(cloud_folder)
             result.linked_designs.append(f"{folder_path}/{data_file.name}" if folder_path else data_file.name)
+
+        if scan_only:
+            scan_design_only(data_file)
+            return
 
         # Skip without opening the design if the local export is already current
         if skip_up_to_date and all(is_up_to_date(p, data_file) for p in wanted.values()):
@@ -581,6 +624,7 @@ def _run_export(app, ui, options, on_progress=None):
         try:
             doc = app.documents.open(data_file, False)
             design = adsk.fusion.Design.cast(doc.products.itemByProductType("DesignProductType"))
+            record_stats(data_file, design)
             if design:
                 export_mgr = design.exportManager
                 done_any = False
@@ -615,7 +659,8 @@ def _run_export(app, ui, options, on_progress=None):
                 doc.close(False)
 
     def export_folder_recursive(cloud_folder, local_dir):
-        os.makedirs(local_dir, exist_ok=True)
+        if not scan_only:
+            os.makedirs(local_dir, exist_ok=True)
 
         for data_file in cloud_folder.dataFiles:
             if cancelled():
@@ -638,6 +683,7 @@ def _run_export(app, ui, options, on_progress=None):
         yield from export_folder_recursive(start_cloud_folder, root_export_dir)
     finally:
         result.elapsed = time.perf_counter() - start_time
+        result.stats_error = design_stats.merge_and_save(result.design_stats)
         result.cancelled = cancelled()
         _active_result = None
 
