@@ -41,23 +41,29 @@ Fusion stores your designs in the cloud, and exporting them by hand means openin
 
 ### Manual Installation Options
 
-This add-in requires a quick manual installation. You can choose to install it in Fusion's default add-ins directory or a custom folder of your choice.
+This add-in requires a quick manual installation. You can choose to install it in Fusion's default directory or a custom folder of your choice.
 
 #### Option 1: Install in the Default Fusion Directory
-1. **Download:** Download the source code as a ZIP file and extract it. If the extracted folder isn't named `ProjectVault` (for example `ProjectVault-main`), rename it to `ProjectVault`.
-2. **Move the Folder:** Move the entire `ProjectVault` folder into your native Fusion add-ins directory:
+1. **Download:** Download the latest release ZIP (`ProjectVault-vX.Y.Z.zip`) from the [Latest Release](https://github.com/edjohnson100/ProjectVault/releases/latest) and extract the `ProjectVault` folder (it is already named correctly for Fusion).
+   *(Alternatively, download the [ProjectVault Main Branch](https://github.com/edjohnson100/ProjectVault/archive/refs/heads/main.zip) or use the green `Code` button → **Download ZIP**, then extract and rename `ProjectVault-main` to `ProjectVault` — Fusion requires the folder name to match the add-in name exactly.)*
+2. **Move the Folder:** Move the entire `ProjectVault` folder into your native Fusion Add-Ins directory:
    * **Windows:** `%appdata%\Autodesk\Autodesk Fusion 360\API\AddIns`
+     * *Note: This path is hidden by default in Windows. Copy and paste the entire path above into the File Explorer address bar to navigate there directly, bypassing the need to toggle hidden files/folders on.*
    * **Mac:** `~/Library/Application Support/Autodesk/Autodesk Fusion 360/API/AddIns`
+     * *Note: `~/Library` is hidden by default on macOS as well. In Finder, press `Cmd+Shift+G` (Go to Folder), paste the path above, and press Enter to navigate there directly.*
 3. **Open Fusion:** Press `Shift + S` to open the **Scripts and Add-Ins** dialog.
-4. **Run the Add-in:** Make sure the **Add-ins** filter checkbox is checked. You should see **ProjectVault** in the list. Check **Run on startup** if you like, then click the **Run** icon. A **ProjectVault** button appears in the toolbar (Solid > Create) and opens the palette.
+4. **Run the Add-in:** Make sure the **Add-Ins** filter checkbox is checked. You should see **ProjectVault** in the list of add-ins. You may want to check the **Run on startup** option so it automatically runs when Fusion starts. Click the **Run** icon to execute the add-in.
 
 #### Option 2: Install in a Custom Directory
-1. **Download:** Download the source code as a ZIP file and extract it. If the extracted folder isn't named `ProjectVault`, rename it to `ProjectVault`.
+1. **Download:** Download the latest release ZIP (`ProjectVault-vX.Y.Z.zip`) from the [Latest Release](https://github.com/edjohnson100/ProjectVault/releases/latest) and extract the `ProjectVault` folder (it is already named correctly for Fusion).
+   *(Alternatively, download the [ProjectVault Main Branch](https://github.com/edjohnson100/ProjectVault/archive/refs/heads/main.zip) or use the green `Code` button → **Download ZIP**, then extract and rename `ProjectVault-main` to `ProjectVault` — Fusion requires the folder name to match the add-in name exactly.)*
 2. **Organize:** Create a dedicated folder on your computer for your Fusion tools (e.g., `Documents\Fusion_Tools`) and move the `ProjectVault` folder inside it.
 3. **Open Fusion:** Press `Shift + S` to open the **Scripts and Add-Ins** dialog.
 4. **Add the Add-in:** Click the grey **"+"** icon next to the search box at the top of the dialog and select **Script or add-in from device**.
 5. **Locate:** Navigate to your custom folder, select the `ProjectVault` folder, and click **Select Folder**.
-6. **Run the Add-in:** Make sure the **Add-ins** filter checkbox is checked. You should now see **ProjectVault** listed. Check **Run on startup** if you like, then click the **Run** icon.
+6. **Run the Add-in:** Make sure the **Add-Ins** filter checkbox is checked. You should see **ProjectVault** in the list of add-ins. You may want to check the **Run on startup** option so it automatically runs when Fusion starts. Click the **Run** icon to execute the add-in.
+
+A **ProjectVault** button appears in the toolbar (**Solid → Create**) and opens the palette.
 
 ## Using ProjectVault
 
@@ -103,7 +109,7 @@ For the fellow coders and makers out there, here is how ProjectVault was built:
 
 ## ❤️ Support the Maker (and Lucy!)
 
-I develop these tools to improve my own workflows and love sharing them with the community. If you find ProjectVault useful and want to say thanks, feel free to **buy Lucy a dog treat on Ko-fi**!
+I develop these tools to improve my own workflows and love sharing them with the community. If you find ProjectVault useful and want to say thanks, feel free to **[buy Lucy a dog treat on Ko-fi](https://ko-fi.com/makingwithanedj)**!
 
 ***
 
