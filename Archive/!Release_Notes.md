@@ -39,6 +39,29 @@ If you want to link to a more specific subsection instead, the slug follows the 
 
 ---
 
+## v2.1.0
+
+**Release Title:** ProjectVault v2.1.0: one-pass backup and index, multi-project runs, browser search
+
+**Release Notes:**
+- **One pass does it all.** Every backup now also refreshes the Search index and reads each design's Changelog Sidecar stats. Designs skipped as up to date are still opened (without exporting) if they were never scanned or have changed since their last scan.
+- **Index and scan only.** A new **What to do** choice on the Backup tab runs the index and changelog scan without exporting anything or needing a destination or formats. It replaces the old "scan only" checkbox, and the export sections are greyed out while it is on.
+- **Several projects in one run.** Pick **Several projects, whole** under **Scope**, tick the projects (with a filter box), and run a backup or an index-and-scan over them one after another. Each project saves its own results as it finishes, so Stop or a crash only loses the project in progress. `last_activity.txt` records what Fusion was working on, to help diagnose a crash.
+- **Backup history in Search.** Results show when and in which formats each design was last backed up, and flag when the cloud has a newer version. New **Backup** filter (Backed up / Never backed up). Nothing is written into your designs.
+- **Show Backup** (opens your file manager on the backed-up file), **Open in Fusion**, and **Open output folder** buttons.
+- **Duplicate names are safe.** Files that share a name in one cloud folder are saved with a short id suffix (for example `Name [3fa9c1]`) instead of overwriting each other, and the report lists them.
+- **Renames and moves are handled.** The next backup writes a renamed or moved design under its new name and moves the old copy to a `!Superseded` folder (nothing is deleted). **Clean up renamed files** finds older leftovers.
+- **Open in browser.** Use the Search tab in a normal browser window for a larger view (query, filters, Open in Fusion, Show Backup, your theme).
+- Polish: title and tabs stay pinned, Search filters stay pinned while results scroll, collapsible results, theme-colored buttons and pills, and a theme Preview.
+
+**Security note for Open in browser:** it starts a small local web server inside Fusion only when you click the button. It listens on 127.0.0.1 only (never the network) on a random port, uses a random per-session key (HttpOnly, SameSite=Strict cookie), rejects requests not addressed to itself (DNS rebinding), serves only the page files, and accepts only four actions (load, search, Show Backup, Open in Fusion). Starting backups, changing settings and reading the cloud are not possible from the browser, and the server never calls the Fusion API itself. It is plain HTTP on your own computer, and the link is in your browser history, so do not share it. Full details are in the [README](https://github.com/edjohnson100/ProjectVault#open-in-browser-and-security).
+
+Install it under **Add-Ins** (see the [installation instructions](https://github.com/edjohnson100/ProjectVault#installation)). Existing settings, themes and profiles carry over; the search index and history rebuild on your next backup.
+
+📦 Download the current release (`ProjectVault-v2.1.0.zip`) from the **Assets** section below.
+
+---
+
 ## v2.0.0
 
 **Release Title:** ProjectVault v2.0.0: now an add-in with a palette

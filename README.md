@@ -1,5 +1,5 @@
 # ProjectVault
-**Version:** 2.0.0
+**Version:** 2.1.0
 
 **Author:** Ed Johnson (Making With An EdJ)
 
@@ -20,9 +20,22 @@ Fusion stores your designs in the cloud, and exporting them by hand means openin
 * **Design archives:** Designs are exported as Fusion archive (`.f3d`) files. Designs with linked external components are saved as `Name.f3z.f3d` so Fusion recognizes them when you upload them again. These keep their links to the original designs but, unlike a true `.f3z`, do not embed the referenced parts.
 * **Optional STEP, STL and 3MF:** Tick the formats you want alongside (or instead of) the `.f3d`. Each exports the whole design as a single file with all visible bodies; STL and 3MF use high mesh refinement. STEP also carries the geometry of linked components.
 * **Reports and a running log:** A progress panel with live counters and a Stop button runs during the export. The full report (counts, linked assemblies, failures, elapsed time) goes to the Text Commands window and is appended to `!Project_Export_Log.txt` in the export folder.
+* **Search your whole library:** Every backup also builds a local index of your cloud files and reads each design's Changelog Sidecar stats, so the Search tab can find any file by name, folder, project, type, date, changelog or backup state.
 * **Backup profiles and themes:** Save your settings as named profiles, and choose from the seven standard themes (plus System).
 
 ---
+## ✨ What's New in v2.1.0
+
+* **One pass does it all:** A backup now also refreshes the Search index and reads each design's changelog stats. Up-to-date designs that were never scanned are opened (without exporting) just for the scan.
+* **Index and scan only:** A new **What to do** choice on the Backup tab runs the index and scan without exporting anything or needing a destination.
+* **Several projects at once:** Choose **Several projects, whole** under **Scope**, tick your projects, and run them one after another. Each project saves its results as it finishes, so a Stop or a crash only loses the project in progress.
+* **Backup history in Search:** Each result shows when and in which formats it was last backed up, and warns when the cloud has a newer version. Filter by **Backed up** or **Never backed up**. **Show Backup** highlights the file in Explorer or Finder; **Open output folder** opens the backup location.
+* **Duplicate names and renames handled:** Files that share a name in a folder are saved with a short id suffix instead of overwriting each other. Renaming or moving a design moves its old backup copy to a `!Superseded` folder (nothing is deleted), and **Clean up renamed files** finds older leftovers.
+* **Open in browser:** View and use Search in a normal browser window for a larger view (see "Open in browser and security" below).
+* **Polish:** The title and tabs stay pinned, results are collapsible, and buttons, pills and sections use your theme's colors.
+
+*Earlier releases follow.*
+
 ## ✨ What's New in v2.0.0
 
 * **Now an add-in with a dockable palette:** The step-by-step prompts of v1 are now fields on a **Backup** tab, with the **Start Backup** button and progress bar pinned to the bottom of the palette.
@@ -81,6 +94,27 @@ Click **Start Backup**. Progress shows in the palette, and the result appears un
 
 **Backup profiles** let you save the current settings under a name and load them later. The **Themes** tab has the theme picker, font settings, and theme import and export.
 
+### Search, indexing and scanning
+
+The **Search** tab searches a local index of your cloud files (`catalog.json`, kept on this computer). Every backup refreshes the index for the files it walks, so you rarely need the separate **Index** section there. Each result shows where the file lives, when it was last modified and backed up, and (for designs) the Changelog Sidecar counts and latest entry. The filters (Project, Type, Modified, Changelog, Backup, Sort by) stay pinned at the top while results scroll. **Open in Fusion** opens the file; **Show Backup** opens your file manager on the backed-up copy. Linked assemblies have their own **Type** filter, which is handy for finding the designs you want to export by hand as F3Z.
+
+On the **Backup** tab, **What to do** chooses between a normal backup and **Index and scan only**. Index and scan only needs no destination or formats, exports nothing, and only opens designs whose changelog stats are missing or out of date. **Scope** chooses one project (optionally one folder) or several whole projects; click **Load list**, tick the projects, and they run one after another. For a first run over a whole library, expect it to open every design once. If Fusion ever crashes mid-run, `last_activity.txt` in the add-in folder names the project and file it was on, and the projects that already finished are saved.
+
+### Renamed, moved and same-named designs
+
+Local file names come from the cloud names, so ProjectVault tracks each design by its cloud id. If you rename or move a design, the next backup writes it under the new name and moves the old copy to a `!Superseded` folder in the project's backup folder; nothing is deleted. **Clean up renamed files** (Backup tab) finds old copies left from before this tracking and moves them there on request (run a backup or index first so the comparison is current). When several files in one cloud folder share a name, each is saved with a short id suffix such as `Name [3fa9c1]` so none overwrites another, and the report lists them.
+
+### Open in browser and security
+
+**Open in browser** (Search tab) shows the same Search in your default browser. Because it starts a small web server inside Fusion, it is locked down:
+
+* It starts only when you click the button, listens on `127.0.0.1` only (never the network) on a random port, and stops when Fusion or the add-in closes.
+* The link carries a random key that becomes an HttpOnly, SameSite=Strict cookie; requests without it are refused, and each session makes a new key.
+* Requests that are not addressed to the server itself are refused (protects against DNS rebinding), and no cross-site access is allowed.
+* Only the three page files and four actions are available: load starting data, search, Show Backup and Open in Fusion. Starting backups, changing settings and reading the cloud cannot be done from the browser.
+* The server never calls the Fusion API itself; Open in Fusion is handed to Fusion's main thread, and file paths always come from the local backup history, not from the page.
+* **Keep in mind:** it is plain HTTP on your own machine, and the link (with its key) is in your browser's history. Do not share it. Anyone who has it can see your file, project and changelog names in Search until you restart Fusion.
+
 ### Good to know
 
 * **Linked assemblies:** A design with linked external components is saved as `Name.f3z.f3d`. It keeps its links to the original designs but does not embed the referenced parts, so it won't restore on its own if the cloud originals are deleted. The report lists these designs, so you can export them by hand as true F3Z files from Fusion's own export if you want a self-contained backup.
@@ -94,7 +128,8 @@ For the fellow coders and makers out there, here is how ProjectVault was built:
 
 * **Language:** Python (Fusion API)
 * **Interface:** Dockable HTML palette (HTML/CSS/JavaScript) with Fusion's native folder dialog
-* **Data Storage:** Exported files go to the local folder you choose. Palette position, theme and saved backup profiles are stored as small JSON files in the add-in folder.
+* **Local web server (optional):** The Search tab's "Open in browser" uses a Python standard-library HTTP server on 127.0.0.1 (see the security notes above).
+* **Data Storage:** Exported files go to the local folder you choose. Palette position, theme and saved backup profiles are stored as small JSON files in the add-in folder, along with `catalog.json` (search index), `design_stats.json` (changelog stats) and `backup_history.json` (last backups). These are per-computer and not synced; deleting them only resets Search and history, and a backup rebuilds them.
 
 ## Acknowledgements & Credits
 

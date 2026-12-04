@@ -10,21 +10,27 @@ from .exporter import format_elapsed
 # The "!" prefix makes the log sort to the top of the export folder.
 LOG_FILE_NAME = "!Project_Export_Log.txt"
 PREVIEW_CAP = 10
+SUPERSEDED_DIR = "!Superseded"  # mirrors orphans.SUPERSEDED_DIR
 
 
 def build_reports(result):
     """Return (preview_text, full_text) for an ExportResult."""
     header = f"Exported {result.exported_count} of {result.total_files} files to:\n{result.root_export_dir}"
     if result.scan_only:
-        header = (f"Scanned {result.scanned_count} of {result.total_files} designs for changelog "
-                  "attributes. Nothing was exported.")
+        header = (f"Index and scan: {result.scanned_count} design(s) scanned, {result.skipped_count} already "
+                  f"had current stats, out of {result.total_files}. Nothing was exported.")
     elif result.stopped_before_start:
         header = f"Destination: {result.root_export_dir}"
     elif result.skip_mode_used:
         header += f"\nExported {result.exported_count}, skipped {result.skipped_count} already up to date."
+        if result.scanned_count:
+            header += f" {result.scanned_count} of the skipped designs were opened only to read their changelog stats."
+    if result.indexed_count and not result.stopped_before_start:
+        header += f"\nSearch index updated: {result.indexed_count} files."
     if result.stop_clicked or result.cancelled:
-        processed = (result.exported_count + result.skipped_count + len(result.opened_drawings)
-                     + result.scanned_count)
+        processed = result.exported_count + result.skipped_count + len(result.opened_drawings)
+        if result.scan_only:
+            processed += result.scanned_count
         lines = ["BACKUP STOPPED BY USER"]
         if result.stopped_before_start:
             lines.append("Stop was clicked while the project was still being read and counted, "
@@ -47,11 +53,24 @@ def build_reports(result):
     sections = []
     if result.stats_error:
         sections.append(("Could not save the design stats (search will not show them):", [result.stats_error]))
+    if result.history_error:
+        sections.append(("Could not save the backup history (search will not show last-backup info):", [result.history_error]))
+    if result.catalog_error:
+        sections.append(("Could not update the search index:", [result.catalog_error]))
     if result.linked_designs:
         sections.append((
             f"{len(result.linked_designs)} assembly design(s) have linked external components and were exported "
             "as links only (referenced parts are not embedded). Export them manually as F3Z from the "
             "Fusion UI for a self-contained backup:", result.linked_designs))
+    if result.duplicate_names:
+        sections.append((
+            f"{len(result.duplicate_names)} file(s) share a name with another file in the same cloud folder, "
+            "so they were saved with a short id suffix in the name (e.g. \"Name [3fa9c1]\") instead of "
+            "overwriting each other:", result.duplicate_names))
+    if result.superseded:
+        sections.append((
+            f"{len(result.superseded)} old file(s) from renamed or moved designs were moved to the "
+            f"project's {SUPERSEDED_DIR} folder (nothing was deleted):", result.superseded))
     if result.exported_files:
         sections.append((f"Exported {len(result.exported_files)} file(s) this run:", result.exported_files))
     if result.no_body_designs:

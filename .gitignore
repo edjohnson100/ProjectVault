@@ -73,3 +73,7 @@ catalog.json
 catalog.json.tmp
 design_stats.json
 design_stats.json.tmp
+backup_history.json
+backup_history.json.tmp
+last_activity.txt
+*.json.save

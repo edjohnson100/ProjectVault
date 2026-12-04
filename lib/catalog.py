@@ -13,6 +13,7 @@ import datetime
 
 from . import exporter
 from . import design_stats
+from . import backup_history
 
 CATALOG_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'catalog.json')
 CATALOG_VERSION = 1
@@ -183,15 +184,48 @@ def crawl_project(app, project_name, on_progress=None):
         _stop_requested = False
 
 
+def merge_folder_records(project, hub, start_path, records, visited, complete):
+    """Fold the records a backup collected into the catalog (no extra cloud reads).
+
+    A finished run replaces everything under `start_path` (the folder the backup started
+    from; '' = whole project), so deleted files drop out. A stopped run only replaces the
+    folders it fully walked (`visited`), leaving the rest of the old index alone.
+    Returns an error string or None; never raises.
+    """
+    try:
+        data = load()
+        pid = _prop(project, 'id', project.name)
+        proj = data['projects'].get(pid) or {'name': project.name, 'hub': hub, 'indexedAt': 0, 'files': []}
+
+        def under_start(folder):
+            return not start_path or folder == start_path or folder.startswith(start_path + '/')
+
+        if complete:
+            keep = [r for r in proj.get('files', []) if not under_start(r.get('folder', ''))]
+        else:
+            keep = [r for r in proj.get('files', []) if r.get('folder', '') not in visited]
+        proj['files'] = keep + records
+        proj['name'] = project.name
+        proj['hub'] = hub or proj.get('hub', '')
+        if (not start_path and complete) or not proj.get('indexedAt'):
+            proj['indexedAt'] = int(time.time())
+        data['projects'][pid] = proj
+        save(data)
+        return None
+    except Exception as err:
+        return str(err)
+
+
 # ------------------------------------------------------------------------------
 # Search
 # ------------------------------------------------------------------------------
-def search(query='', project_id='', kind='', max_age_days=0, sort='name', limit=MAX_RESULTS, changelog=''):
+def search(query='', project_id='', kind='', max_age_days=0, sort='name', limit=MAX_RESULTS, changelog='', backup=''):
     """Filter the stored records. Every word in `query` must appear in the name, folder or
     project name (case-insensitive). `changelog` filters on the scraped design stats: 'has' (entries or
     milestones), 'none' (scanned, no changelog), 'unscanned'. Returns {'total': n, 'results': [...]}."""
     data = load()
     stats_by_id = design_stats.load()
+    history_by_id = backup_history.load()
     words = [w for w in (query or '').lower().split() if w]
     cutoff = time.time() - max_age_days * 86400 if max_age_days else 0
     hits = []
@@ -211,6 +245,12 @@ def search(query='', project_id='', kind='', max_age_days=0, sort='name', limit=
                 if changelog == 'none' and (stats is None or design_stats.has_changelog(stats)):
                     continue
                 if changelog == 'unscanned' and (stats is not None or rec.get('kind') != 'design'):
+                    continue
+            if backup:
+                last = backup_history.last_run(history_by_id.get(rec.get('id')))
+                if backup == 'done' and not last:
+                    continue
+                if backup == 'never' and last:
                     continue
             if words:
                 hay = f"{rec.get('name', '')} {rec.get('folder', '')} {pname}".lower()
@@ -233,8 +273,20 @@ def search(query='', project_id='', kind='', max_age_days=0, sort='name', limit=
             'project': pname, 'folder': rec.get('folder', ''), 'links': rec.get('links', False),
             'modified': format_date(rec.get('modified', 0)), 'version': rec.get('version', 0),
             'stats': stats_by_id.get(rec.get('id')),
+            'backup': _backup_summary(history_by_id.get(rec.get('id')), rec),
         })
     return {'total': len(hits), 'results': results}
+
+
+def _backup_summary(entry, rec):
+    """What the palette shows for a file's local backup: last run, and whether the cloud moved on."""
+    last = backup_history.last_run(entry)
+    if not last:
+        return None
+    return {'when': format_date(last.get('when', 0)), 'formats': last.get('formats', []),
+            'version': last.get('version', 0), 'runs': len(entry.get('runs', [])),
+            'checked': format_date(entry.get('checked', 0)),
+            'newer': bool(last.get('version')) and bool(rec.get('version')) and rec['version'] > last['version']}
 
 
 def format_date(epoch):

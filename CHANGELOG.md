@@ -2,6 +2,35 @@
 
 All notable changes to **ProjectVault** are documented in this file.
 
+## [2.1.0]
+
+### Added
+- **One pass does everything.** Every backup now also refreshes the Search index for the files it walks and reads each design's Changelog Sidecar stats. A design skipped as up to date is still opened (without exporting anything) if it has never been scanned or has changed since its last scan, so a repeat backup fills in any missing stats.
+- **"What to do" mode: Back up, or Index and scan only.** Index and scan only exports nothing, needs no destination folder or format, and only opens designs whose stats are missing or out of date. In this mode the Where to save it, Design formats and Options sections are greyed out so it is clear what applies. This replaces the old "Scan changelog attributes only" checkbox.
+- **Several projects in one run.** A new **Scope** dropdown on the Backup tab lets you tick any number of whole projects (with a filter box and "Tick shown / Untick shown") and run a backup or an index-and-scan over them one after another. Each project saves its own index, stats, backup history and log as it finishes, so Stop or a Fusion crash only loses the project in progress. Stop also ends the whole batch.
+- **Crash breadcrumb.** Every progress message is written to `last_activity.txt` (not synced) just before the work happens, so after a Fusion crash with no error message the file names the project and file being processed.
+- **Local backup history.** Each backup records, per design, the date, the formats written, the cloud version and where the files went (`backup_history.json`, not synced). Search rows show "Last backup: date, formats (version)", a note when the cloud has a newer version, and "Not backed up yet". A new **Backup** filter (Any / Backed up / Never backed up) joins the Search filters. Nothing is written into your designs or the cloud, so backups never make designs look newer than their exports.
+- **Duplicate names are safe.** Fusion allows several files with the same name in one folder, and they used to overwrite each other locally. Files that share a name are now saved with a short id suffix (for example `Name [3fa9c1]`), and the report lists each one with the name it was saved as.
+- **Renamed or moved designs no longer leave stale copies.** Backups track each design by its cloud id. When a design is renamed or moved, the next backup writes it under its new name and moves the old file to a `!Superseded` folder inside the project's backup folder (nothing is deleted, and files another design still uses are left alone). A new **Clean up renamed files** section finds old files left over from earlier backups (local files that match no cloud file in the index) and moves them to `!Superseded` on request.
+- **Open in browser.** An **Open in browser** button on the Search tab shows the same Search (query, filters, sorting, Open in Fusion, Show Backup, your current theme) in a normal browser window for a larger view. See Security below.
+- **Show Backup** button on each search result opens your file manager with the backed-up file highlighted. **Open in Fusion** now sits above it, and the Design / Linked assembly / Drawing pill moved next to the name.
+- **Open output folder** button on the Backup tab opens the backup location in Explorer or Finder.
+- **Look and feel.** The title and tabs stay pinned while a tab scrolls (the Search filters stick just below them), the Search query and filters stay pinned while results scroll, and results are in their own collapsible section with a match count. Buttons use the theme's primary, secondary and danger colors, kind pills use the status colors, sections get an accent bar, and the Themes tab has a Preview of the current theme's controls.
+
+### Changed
+- Backup and index-and-scan runs report how many files were indexed, how many skipped designs were scanned, which files were saved with a duplicate-name suffix, and which old files were moved to `!Superseded`.
+- The Font family dropdown on the Themes tab no longer shows blank when the saved value is not one of the choices; it falls back to the first one.
+
+### Security (Open in browser)
+Open in browser starts a small web server inside Fusion, so it is deliberately locked down:
+- **Only on request, only on this computer.** The server starts when you click the button, listens on `127.0.0.1` (never on the network) on a random port, and stops when the add-in unloads or Fusion closes.
+- **Random access key.** The link contains a random key that becomes an HttpOnly, SameSite=Strict cookie. Every request without the cookie is refused, and a new key is made each session, so old links stop working.
+- **Rebinding protection.** Requests whose Host header is not this server (127.0.0.1 or localhost with the right port) are refused, which blocks DNS-rebinding attacks from other websites. No cross-origin (CORS) access is allowed.
+- **Almost nothing is exposed.** Only the three page files are served (no directory listing, no path traversal, no data files), request bodies are capped at 100 KB, and only four actions are accepted: load the page's starting data, search, Show Backup and Open in Fusion. Starting backups, changing settings and reading the cloud are not available from the browser.
+- **No Fusion API on server threads.** The server only reads local files. "Open in Fusion" is handed to Fusion's main thread through a custom event, and the theme data is gathered on the main thread when you click the button.
+- **Paths never come from the page.** Show Backup looks the file up in the local backup history by cloud id; Open in Fusion looks the id up in the cloud before opening anything.
+- **Limits to know about.** The connection is plain HTTP on your own machine. The link (with its key) appears in your browser's address bar and history, so do not share it, and anyone who has it can see your file, project and changelog names in Search until you restart Fusion. Another program on your computer cannot connect without the key.
+
 ## [2.0.0]
 
 ### Added

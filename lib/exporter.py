@@ -10,6 +10,7 @@ import os
 import time
 
 from . import design_stats
+from . import backup_history
 
 try:
     import adsk.drawing
@@ -245,26 +246,56 @@ def stale_note(local_path, data_file):
         return None
 
 
-def local_file_name(data_file):
+def dedupe_bases(entries):
+    """Local base names for the files of ONE cloud folder: {file_id: base}.
+
+    Fusion lets several files in a folder share a name, but local files are named from the cloud
+    name, so the later one would silently overwrite the earlier. Every file in a name clash gets
+    a short, stable suffix from its cloud id (" [3fa9c1]") so none is lost, and the suffix
+    disappears again if the others are renamed (the old copy is then retired as superseded).
+
+    `entries` is [(file_id, cloud_name, is_design)]. A clash is the same sanitized name (case-
+    insensitive) among designs, or among non-design files; a design and a same-named drawing
+    never clash because they export to different file names. Designs get the suffix at the end
+    of the name; other files get it before the extension.
+    """
+    import hashlib
+    groups = {}
+    for index, (fid, name, design) in enumerate(entries):
+        clean = sanitize_name(name)
+        groups.setdefault((bool(design), clean.lower()), []).append((fid or f"#{index}", clean, bool(design)))
+    bases = {}
+    for members in groups.values():
+        for fid, clean, design in members:
+            if len(members) == 1:
+                bases[fid] = clean
+                continue
+            tag = " [" + hashlib.sha1(str(fid).encode("utf-8")).hexdigest()[:6] + "]"
+            stem, ext = (clean, "") if design else os.path.splitext(clean)
+            bases[fid] = stem + tag + ext
+    return bases
+
+
+def local_file_name(data_file, base=None):
     """Sanitized local file name for a non-design file.
 
     Uploaded files already carry their real extension in the cloud name. Fusion's
     fileExtension property can report an internal type instead (e.g. 'bz' for a .zip,
     'art' for images), so it is deliberately NOT appended to the name.
     """
-    return sanitize_name(data_file.name)
+    return base or sanitize_name(data_file.name)
 
 
 # ------------------------------------------------------------------------------
 # Drawings (can't be downloaded: opened in the UI and exported instead)
 # ------------------------------------------------------------------------------
-def drawing_output_paths(local_dir, data_file, formats):
+def drawing_output_paths(local_dir, data_file, formats, base=None):
     """Map each requested drawing format to its local output path."""
-    base = sanitize_name(data_file.name)
+    base = base or sanitize_name(data_file.name)
     return {fmt: os.path.join(local_dir, f"{base}.{fmt}") for fmt in formats}
 
 
-def export_drawing(app, data_file, local_dir, formats):
+def export_drawing(app, data_file, local_dir, formats, base=None):
     """Open a drawing in the UI and export it to each requested format.
 
     Returns (succeeded_formats, error_messages).
@@ -272,7 +303,7 @@ def export_drawing(app, data_file, local_dir, formats):
     succeeded, errors = [], []
     if adsk.drawing is None:
         return succeeded, ["drawing API not available in this Fusion version"]
-    paths = drawing_output_paths(local_dir, data_file, formats)
+    paths = drawing_output_paths(local_dir, data_file, formats, base)
     doc = None
     try:
         doc = app.documents.open(data_file, True)  # drawings are opened visibly
@@ -343,8 +374,8 @@ class ExportOptions:
         if self.drawing_mode == "export" and not self.drawing_formats:
             self.drawing_mode = "skip"
         self.skip_up_to_date = bool(skip_up_to_date)
-        # Scan-only: open every design just to read its changelog stats; nothing is exported,
-        # so no destination is needed and skip-if-up-to-date / other files do not apply.
+        # Index-and-scan mode: refresh the search index and read changelog stats, export nothing.
+        # No destination is needed; designs whose stats are already current are not reopened.
         self.scan_only = bool(scan_only)
         if self.scan_only:
             self.skip_up_to_date = False
@@ -376,7 +407,12 @@ class ExportResult:
         self.stopped_before_start = False  # Stop clicked while reading/counting, before any export
         self.scan_only = False
         self.stats_error = None
-        self.scanned_count = 0        # designs opened for a stats scan
+        self.catalog_error = None
+        self.history_error = None
+        self.duplicate_names = []     # saved with an id suffix because another file in the folder shares the name
+        self.superseded = []          # old local copies moved to !Superseded (design renamed/moved)
+        self.indexed_count = 0        # files recorded in the search catalog this run
+        self.scanned_count = 0        # skipped designs opened only to read their changelog stats
         self.design_stats = {}        # {file_id: stats} gathered this run
         self.exported_files = []      # what was actually written: "Name (F3D, STEP, ...)"
         self.stop_clicked = False
@@ -458,7 +494,7 @@ def _run_export(app, ui, options, on_progress=None):
     scan_only = options.scan_only
 
     # Top-level folder named after the project (or chosen subfolder)
-    if options.scan_only:
+    if scan_only:
         root_export_dir = ""  # nothing is written
     elif start_cloud_folder.isRoot:
         root_export_dir = os.path.join(options.dest_dir, sanitize_name(target_project.name))
@@ -492,14 +528,42 @@ def _run_export(app, ui, options, on_progress=None):
 
     def report(message):
         result.last_message = message
-        done = (result.exported_count + result.skipped_count + len(result.opened_drawings)
-                + result.scanned_count)
+        done = result.exported_count + result.skipped_count + len(result.opened_drawings)
+        if scan_only:
+            done += result.scanned_count  # in a backup run scanned designs are already counted as skipped
         if on_progress:
             on_progress(message, done, result.total_files, {
                 'exported': result.exported_count, 'skipped': result.skipped_count,
                 'failed': len(result.failed_files), 'noBodies': len(result.no_body_designs),
             })
         adsk.doEvents()
+
+    from . import catalog  # lazy: catalog imports this module
+    known_stats = design_stats.load()
+    catalog_records = []
+    visited_folders = set()
+    local_bases = {}       # {file_id: local base name}, filled per folder (see dedupe_bases)
+    history_runs = {}      # {file_id: run} written this run (backup_history.py)
+    history_checked = {}   # {file_id: {'when', 'paths'}} confirmed current without exporting
+    known_history = backup_history.load()  # as of before this run: where each id's files used to be
+
+    def existing(paths):
+        return {fmt: p for fmt, p in paths.items() if os.path.isfile(p)}
+
+    def note_export(data_file, formats, paths):
+        if scan_only or not data_file.id or not formats:
+            return
+        try:
+            version = int(data_file.versionNumber)
+        except Exception:
+            version = 0
+        history_runs[data_file.id] = {'when': int(time.time()), 'formats': list(formats),
+                                      'version': version, 'dest': root_export_dir,
+                                      'paths': existing(paths)}
+
+    def note_checked(data_file, paths):
+        if not scan_only and data_file.id:
+            history_checked[data_file.id] = {'when': int(time.time()), 'paths': existing(paths)}
 
     drawing_warned = [False]
 
@@ -519,9 +583,10 @@ def _run_export(app, ui, options, on_progress=None):
             pass
 
     def handle_non_design(data_file, local_dir):
-        download_path = os.path.join(local_dir, local_file_name(data_file))
+        download_path = os.path.join(local_dir, local_file_name(data_file, local_bases.get(data_file.id)))
         if skip_up_to_date and is_up_to_date(download_path, data_file):
             result.skipped_count += 1
+            note_checked(data_file, {'file': download_path})
             report(f"Skipped: {data_file.name}")
             return
         if skip_up_to_date:
@@ -535,6 +600,8 @@ def _run_export(app, ui, options, on_progress=None):
             if data_file.download(download_path, None):
                 result.exported_count += 1
                 result.exported_files.append(data_file.name)
+                note_export(data_file, [os.path.splitext(data_file.name)[1].lstrip('.').upper() or 'FILE'],
+                            {'file': download_path})
             else:
                 result.failed_files.append(f"{data_file.name} (download failed)")
         except Exception as e:
@@ -551,16 +618,19 @@ def _run_export(app, ui, options, on_progress=None):
                 except Exception as open_err:
                     result.failed_files.append(f"{data_file.name} ({open_err})")
             else:
-                paths = drawing_output_paths(local_dir, data_file, drawing_formats)
+                paths = drawing_output_paths(local_dir, data_file, drawing_formats, local_bases.get(data_file.id))
                 if skip_up_to_date and all(is_up_to_date(p, data_file) for p in paths.values()):
                     result.skipped_count += 1
+                    note_checked(data_file, paths)
                 else:
                     warn_palette_will_close()
                     report(f"Exporting drawing: {data_file.name}")
-                    done_formats, errs = export_drawing(app, data_file, local_dir, drawing_formats)
+                    done_formats, errs = export_drawing(app, data_file, local_dir, drawing_formats,
+                                                            local_bases.get(data_file.id))
                     if done_formats:
                         result.exported_count += 1
                         result.exported_files.append(f"{data_file.name} ({', '.join(str(f).upper() for f in done_formats)})")
+                        note_export(data_file, [str(f).upper() for f in done_formats], paths)
                     for err in errs:
                         result.failed_files.append(f"{data_file.name} ({err})")
 
@@ -572,8 +642,19 @@ def _run_export(app, ui, options, on_progress=None):
         except Exception:
             pass
 
-    def scan_design_only(data_file):
-        report(f"Scanning: {data_file.name}")
+    def needs_scan(data_file):
+        """A skipped design still needs opening when it was never scanned or changed since."""
+        known = known_stats.get(data_file.id)
+        if not known:
+            return True
+        try:
+            return int(known.get('scanned', 0)) < int(data_file.dateModified)
+        except Exception:
+            return True
+
+    def scan_skipped_design(data_file):
+        """Open an up-to-date (skipped) design only to read its changelog stats; exports nothing."""
+        report(f"Scanning changelog: {data_file.name}")
         doc = None
         try:
             doc = app.documents.open(data_file, False)
@@ -581,13 +662,13 @@ def _run_export(app, ui, options, on_progress=None):
             record_stats(data_file, design)
             result.scanned_count += 1
         except Exception as e:
-            result.failed_files.append(f"{data_file.name} ({str(e)})")
+            result.failed_files.append(f"{data_file.name} (changelog scan: {str(e)})")
         finally:
             if doc:
                 doc.close(False)
 
     def handle_design(data_file, cloud_folder, local_dir):
-        safe_file_name = sanitize_name(data_file.name)
+        safe_file_name = local_bases.get(data_file.id) or sanitize_name(data_file.name)
         # Designs with linked external components are named ".f3z" so Fusion recognizes them
         # on upload. The archive export appends ".f3d" to any name that doesn't already end
         # in it, so the file that actually lands on disk is "Name.f3z.f3d".
@@ -598,18 +679,27 @@ def _run_export(app, ui, options, on_progress=None):
         wanted = design_output_paths(local_dir, safe_file_name, disk_path, design_formats)
 
         # Track designs with linked external components (exported as links only)
-        if data_file.hasChildReferences:
+        if data_file.hasChildReferences and not scan_only:
             folder_path = get_relative_folder_path(cloud_folder)
             result.linked_designs.append(f"{folder_path}/{data_file.name}" if folder_path else data_file.name)
 
         if scan_only:
-            scan_design_only(data_file)
+            if needs_scan(data_file):
+                scan_skipped_design(data_file)
+            else:
+                result.skipped_count += 1
+                report(f"Already scanned: {data_file.name}")
             return
 
-        # Skip without opening the design if the local export is already current
+        # Skip the export if the local files are already current. The design is only opened
+        # when its changelog stats are missing or older than the cloud version.
         if skip_up_to_date and all(is_up_to_date(p, data_file) for p in wanted.values()):
             result.skipped_count += 1
-            report(f"Skipped: {data_file.name}")
+            note_checked(data_file, wanted)
+            if needs_scan(data_file):
+                scan_skipped_design(data_file)
+            else:
+                report(f"Skipped: {data_file.name}")
             return
         if skip_up_to_date:
             for p in wanted.values():
@@ -651,7 +741,8 @@ def _run_export(app, ui, options, on_progress=None):
                         result.failed_files.append(f"{data_file.name} ({fmt.upper()}: {fmt_err})")
                 if done_any:
                     result.exported_count += 1
-                    result.exported_files.append(f"{data_file.name} ({', '.join(written)})")
+                    result.exported_files.append(f"{local_bases.get(data_file.id) or data_file.name} ({', '.join(written)})")
+                    note_export(data_file, written, wanted)
         except Exception as e:
             result.failed_files.append(f"{data_file.name} ({str(e)})")
         finally:
@@ -661,16 +752,30 @@ def _run_export(app, ui, options, on_progress=None):
     def export_folder_recursive(cloud_folder, local_dir):
         if not scan_only:
             os.makedirs(local_dir, exist_ok=True)
+        folder_path = get_relative_folder_path(cloud_folder)
 
-        for data_file in cloud_folder.dataFiles:
+        # Files that share a name in this folder get an id suffix so they cannot overwrite each other
+        folder_files = list(cloud_folder.dataFiles)
+        local_bases.update(dedupe_bases([(df.id, df.name, is_design(df)) for df in folder_files]))
+        for df in folder_files:
+            if local_bases.get(df.id) not in (None, sanitize_name(df.name)):
+                shown = f"{df.name}  ->  saved as {local_bases[df.id]}"
+                result.duplicate_names.append(f"{folder_path}/{shown}" if folder_path else shown)
+
+        for data_file in folder_files:
             if cancelled():
                 return
+            try:
+                catalog_records.append(catalog.make_record(data_file, folder_path))  # free: already in hand
+            except Exception:
+                pass
             if is_design(data_file):
                 handle_design(data_file, cloud_folder, local_dir)
             elif include_other_files:
                 handle_non_design(data_file, local_dir)
             report(f"Processed: {data_file.name}")
             yield  # back to Fusion: this is when a Stop click is delivered
+        visited_folders.add(folder_path)
 
         # Recursively process all child subfolders
         for sub_folder in cloud_folder.dataFolders:
@@ -678,13 +783,48 @@ def _run_export(app, ui, options, on_progress=None):
                 return
             yield from export_folder_recursive(sub_folder, os.path.join(local_dir, sanitize_name(sub_folder.name)))
 
+    def retire_superseded(merged_history):
+        """Files this run wrote under a new name/path for an id we already backed up (the design
+        was renamed or moved): move the old copy to !Superseded. Never deletes, and never touches
+        a path any file's current record still claims (e.g. two designs that swapped names)."""
+        from . import orphans
+        key = lambda p: os.path.normcase(os.path.normpath(p))
+        claimed = {key(p) for entry in merged_history.values() for p in (entry.get('files') or {}).values()}
+        old_paths = []
+        for fid, item in list(history_runs.items()) + list(history_checked.items()):
+            before = (known_history.get(fid) or {}).get('files') or {}
+            for fmt, new_path in item.get('paths', {}).items():
+                old = before.get(fmt)
+                if old and key(old) != key(new_path) and key(old) not in claimed and os.path.isfile(old):
+                    old_paths.append(old)
+        if old_paths:
+            top = orphans.project_top(options.dest_dir, target_project.name)
+            moved, errors = orphans.move_to_superseded(top, old_paths)
+            result.superseded = moved
+            result.failed_files.extend(f"{e} (could not move old copy)" for e in errors)
+
     start_time = time.perf_counter()
+    walked_all = False
     try:
         yield from export_folder_recursive(start_cloud_folder, root_export_dir)
+        walked_all = not cancelled()
     finally:
         result.elapsed = time.perf_counter() - start_time
         result.stats_error = design_stats.merge_and_save(result.design_stats)
+        result.history_error, merged_history = backup_history.merge_and_save(history_runs, history_checked)
+        if not result.history_error and not scan_only:
+            retire_superseded(merged_history)
         result.cancelled = cancelled()
+        # The backup already read every file's metadata: keep the search index in step with it
+        hub_name = ""
+        try:
+            hub_name = app.data.activeHub.name
+        except Exception:
+            pass
+        result.catalog_error = catalog.merge_folder_records(
+            target_project, hub_name, get_relative_folder_path(start_cloud_folder),
+            catalog_records, visited_folders, complete=walked_all)
+        result.indexed_count = len(catalog_records)
         _active_result = None
 
     return result

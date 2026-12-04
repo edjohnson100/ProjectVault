@@ -20,8 +20,19 @@ const validateDebounceTimers = {};
 // single unconditional send can silently no-op forever if fired too early.
 // This exact bug has shipped in this fleet before; always retry.
 // --------------------------------------------------------------------------
+// Browser view: the same page served by the add-in's local web server (lib/webview.py). There is no
+// adsk bridge there, so messages go to /api and the replies are fed to the same handler.
+const IN_BROWSER = location.protocol === 'http:' || location.protocol === 'https:';
+
 function sendToFusion(action, data) {
   const payload = JSON.stringify(Object.assign({ action: action }, data || {}));
+  if (IN_BROWSER) {
+    fetch('/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload })
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(res => (res.messages || []).forEach(m => window.fusionJavaScriptHandler.handle(m[0], m[1])))
+      .catch(() => showNotification({ type: 'error', message: 'Lost the connection to Fusion. Is it still running? Click "Open in browser" in ProjectVault again.' }));
+    return;
+  }
   if (window.adsk && window.adsk.fusionSendData) {
     window.adsk.fusionSendData('message', payload);
   } else {
@@ -30,6 +41,11 @@ function sendToFusion(action, data) {
 }
 
 function requestInitData(attempt = 0) {
+  if (IN_BROWSER) {
+    document.body.classList.add('browser-view');
+    sendToFusion('get_defaults', {});
+    return;
+  }
   if (window.adsk && window.adsk.fusionSendData) {
     sendToFusion('get_defaults', {});
   } else if (attempt < 100) {
@@ -49,6 +65,7 @@ window.fusionJavaScriptHandler = {
         case 'config_list': onConfigList(data); break;
         case 'validation_result': onValidationResult(data); break;
         case 'project_list': onProjectList(data); break;
+        case 'orphan_result': onOrphanResult(data); break;
         case 'folder_list': onFolderList(data); break;
         case 'backup_status': onBackupStatus(data); break;
         case 'backup_result': onBackupResult(data); break;
@@ -80,6 +97,8 @@ function onSetState(data) {
     if (data.importedThemes) mergeImportedThemes(data.importedThemes);
     state.forms.theme = data.form;
     writeFormToDom('theme', data.form);
+    const fontSel = document.getElementById('theme.fontFamily');
+    if (fontSel && fontSel.selectedIndex === -1) fontSel.selectedIndex = 0;
     applyTheme(data.form.name);
     applyFontOverrides(data.form.fontFamily, data.form.fontSize);
     return;
@@ -90,8 +109,30 @@ function onSetState(data) {
   if (tab === 'backup') {
     applyCachedFolders();
     updateDestPreview();
+    applyBackupMode();
+    applyBackupScope();
   }
 }
+
+// "Index and scan only" exports nothing, so the export sections are switched off (not just ignored).
+function applyBackupMode() {
+  const scan = document.getElementById('backup.mode')?.value === 'scan';
+  document.querySelectorAll('#tab-backup .export-only').forEach(el => {
+    el.classList.toggle('mode-disabled', scan);
+    if (scan) el.setAttribute('inert', ''); else el.removeAttribute('inert');
+  });
+  const btn = document.getElementById('backup-start');
+  if (btn) btn.textContent = scan ? 'Start Index & Scan' : 'Start Backup';
+  const hint = document.getElementById('backup-mode-hint');
+  if (hint) hint.textContent = scan
+    ? 'Refreshes the Search index and reads each design\'s changelog attributes. Nothing is exported and no destination is needed. Designs already scanned since their last change are not reopened.'
+    : 'Exports the selected formats, and also refreshes the Search index and changelog stats.';
+}
+document.getElementById('backup.mode')?.addEventListener('change', () => {
+  applyBackupMode();
+  requestValidation('backup');
+});
+applyBackupMode();
 
 // --------------------------------------------------------------------------
 // Project / folder pickers (dropdowns filled from the cloud) and the
@@ -145,7 +186,15 @@ function loadProjects() {
   const msg = 'Loading projects... Fusion may pause until this finishes.';
   setLoading('backup-load-projects', 'backup-project-hint', true, msg);
   setLoading('index-load-projects', 'index-project-hint', true, msg);
+  setLoading('batch-load-projects', 'backup-batch-hint', true, msg);
   sendToFusion('list_projects', {});
+}
+
+function onOrphanResult(data) {
+  const text = document.getElementById('orphan-text');
+  const move = document.getElementById('orphan-move');
+  if (text) text.textContent = data.text || '';
+  if (move) move.disabled = !(data.ok && data.count > 0);
 }
 
 function onProjectList(data) {
@@ -157,7 +206,62 @@ function onProjectList(data) {
   const msg = `${state.projects.length} project(s) loaded.`;
   setLoading('backup-load-projects', 'backup-project-hint', false, msg);
   setLoading('index-load-projects', 'index-project-hint', false, msg);
+  setLoading('batch-load-projects', 'backup-batch-hint', false, msg);
+  renderBatchList();
 }
+
+// Several-projects scope: the ticked names live here (not in the profile) and go to Python at Start.
+state.batchSelected = new Set();
+
+function renderBatchList() {
+  const box = document.getElementById('backup-batch-list');
+  if (!box) return;
+  const filter = (document.getElementById('batch-filter')?.value || '').toLowerCase();
+  box.innerHTML = '';
+  state.projects.filter(n => n.toLowerCase().includes(filter)).forEach(name => {
+    const row = document.createElement('label');
+    row.className = 'check-row';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = state.batchSelected.has(name);
+    cb.addEventListener('change', () => {
+      if (cb.checked) state.batchSelected.add(name); else state.batchSelected.delete(name);
+      updateBatchCount();
+    });
+    row.append(cb, document.createTextNode(name));
+    box.appendChild(row);
+  });
+  updateBatchCount();
+}
+
+function updateBatchCount() {
+  const hint = document.getElementById('backup-batch-hint');
+  if (hint && state.projects.length) {
+    hint.textContent = `${state.batchSelected.size} of ${state.projects.length} project(s) ticked. They run one after another; each saves its own index, stats and log when it finishes.`;
+  }
+}
+
+function setBatchShown(checked) {
+  const filter = (document.getElementById('batch-filter')?.value || '').toLowerCase();
+  state.projects.filter(n => n.toLowerCase().includes(filter)).forEach(n => {
+    if (checked) state.batchSelected.add(n); else state.batchSelected.delete(n);
+  });
+  renderBatchList();
+}
+document.getElementById('batch-select-all')?.addEventListener('click', () => setBatchShown(true));
+document.getElementById('batch-select-none')?.addEventListener('click', () => setBatchShown(false));
+document.getElementById('batch-filter')?.addEventListener('input', renderBatchList);
+
+function applyBackupScope() {
+  const batch = document.getElementById('backup.scope')?.value === 'selected';
+  document.getElementById('backup-batch-scope')?.classList.toggle('hidden', !batch);
+  document.getElementById('backup-single-scope')?.classList.toggle('hidden', batch);
+  updateDestPreview();
+}
+document.getElementById('backup.scope')?.addEventListener('change', () => {
+  applyBackupScope();
+  requestValidation('backup');
+});
 
 // --------------------------------------------------------------------------
 // Search tab: the catalog is stored and searched in Python (local file, no cloud
@@ -252,6 +356,7 @@ function runSearch() {
       days: parseInt(document.getElementById('search-days')?.value || '0', 10),
       sort: document.getElementById('search-sort')?.value || 'name',
       changelog: document.getElementById('search-changelog')?.value || '',
+      backup: document.getElementById('search-backup')?.value || '',
     });
   }, 180);
 }
@@ -263,11 +368,14 @@ function onSearchResults(data) {
   const box = document.getElementById('search-results');
   const count = document.getElementById('search-count');
   if (!box || !count) return;
+  const badgeEl = document.getElementById('search-count-badge');
   box.innerHTML = '';
+  if (badgeEl) badgeEl.textContent = '';
   if (!state.catalog || !state.catalog.length) {
-    count.textContent = 'Index a project below to start searching.';
+    count.textContent = 'Back up or index a project to start searching.';
     return;
   }
+  if (badgeEl) badgeEl.textContent = String(data.total || 0);
   const shown = (data.results || []).length;
   count.textContent = data.total === 0 ? 'No matches.'
     : (data.total > shown ? `Showing the first ${shown} of ${data.total} matches. Type more to narrow it down.`
@@ -279,10 +387,11 @@ function onSearchResults(data) {
     main.className = 'result-main';
     const name = document.createElement('div');
     name.className = 'result-name';
-    name.textContent = r.name;
+    name.textContent = r.name + ' ';
     const badge = document.createElement('span');
-    badge.className = 'badge';
+    badge.className = 'badge kind-' + (r.kind || 'other');
     badge.textContent = KIND_LABELS[r.kind] || 'File';
+    name.appendChild(badge);
     const path = document.createElement('div');
     path.className = 'field-hint';
     path.textContent = [r.project, r.folder].filter(Boolean).join(' / ');
@@ -290,6 +399,16 @@ function onSearchResults(data) {
     meta.className = 'field-hint';
     meta.textContent = [r.modified && `Modified ${r.modified}`, r.version && `v${r.version}`].filter(Boolean).join('  ');
     main.append(name, path, meta);
+    const bk = r.backup;
+    const bkLine = document.createElement('div');
+    bkLine.className = 'field-hint';
+    if (bk) {
+      bkLine.textContent = `Last backup: ${bk.when} · ${(bk.formats || []).join(', ')}${bk.version ? ` (v${bk.version})` : ''}`
+        + (bk.newer ? ' · cloud has a newer version' : '');
+    } else if (r.kind === 'design' || r.kind === 'assembly') {
+      bkLine.textContent = 'Not backed up yet';
+    }
+    if (bkLine.textContent) main.appendChild(bkLine);
     const st = r.stats;
     if (st) {
       const log = document.createElement('div');
@@ -308,15 +427,26 @@ function onSearchResults(data) {
     }
     const open = document.createElement('button');
     open.type = 'button';
-    open.textContent = 'Open';
+    open.className = 'primary';
+    open.textContent = 'Open in Fusion';
     open.title = 'Open this file in Fusion';
     open.addEventListener('click', () => sendToFusion('open_file', { id: r.id }));
-    card.append(main, badge, open);
+    const show = document.createElement('button');
+    show.type = 'button';
+    show.className = 'secondary';
+    show.textContent = 'Show Backup';
+    show.disabled = !r.backup;
+    show.title = r.backup ? 'Show the backed-up file in your file manager' : 'Not backed up yet';
+    show.addEventListener('click', () => sendToFusion('show_backup', { id: r.id }));
+    const actions = document.createElement('div');
+    actions.className = 'result-actions';
+    actions.append(open, show);
+    card.append(main, actions);
     box.appendChild(card);
   });
 }
 
-['search-query', 'search-project', 'search-kind', 'search-days', 'search-sort', 'search-changelog'].forEach(id => {
+['search-query', 'search-project', 'search-kind', 'search-days', 'search-sort', 'search-changelog', 'search-backup'].forEach(id => {
   const el = document.getElementById(id);
   if (el) el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', runSearch);
 });
@@ -365,7 +495,7 @@ function updateDestPreview() {
   const dest = (document.getElementById('backup.destination')?.value || '').trim();
   const project = document.getElementById('backup.project')?.value || '';
   const folder = document.getElementById('backup.folder')?.value || '';
-  if (!dest || !project) {
+  if (!dest || !project || document.getElementById('backup.scope')?.value === 'selected') {
     el.textContent = '';
     return;
   }
@@ -488,12 +618,14 @@ function switchTab(tabId) {
 
 // Keep the page's bottom padding equal to the pinned bar's height so nothing hides behind it.
 function trackPinnedBarHeight() {
-  const bar = document.getElementById('pinned-bar');
-  if (!bar) return;
-  const update = () => document.documentElement.style.setProperty('--pinned-bar-height', `${bar.offsetHeight}px`);
-  update();
-  if (window.ResizeObserver) new ResizeObserver(update).observe(bar);
-  else window.addEventListener('resize', update);
+  [['pinned-bar', '--pinned-bar-height'], ['top-bar', '--top-bar-height']].forEach(([id, prop]) => {
+    const bar = document.getElementById(id);
+    if (!bar) return;
+    const update = () => document.documentElement.style.setProperty(prop, `${bar.offsetHeight}px`);
+    update();
+    if (window.ResizeObserver) new ResizeObserver(update).observe(bar);
+    else window.addEventListener('resize', update);
+  });
 }
 
 // --------------------------------------------------------------------------
@@ -604,8 +736,35 @@ document.addEventListener('click', (e) => {
     // Instant feedback: the Python side is busy counting files for several seconds before its first update.
     onBackupStatus({ running: true, message: 'Starting... reading the project to count files (can take 10+ seconds)', done: 0, total: 0 });
     const form = readFormFromDom(tab);
+    if (form.scope === 'selected') form.projects = state.projects.filter(n => state.batchSelected.has(n));
     // Two animation frames + a short delay so the panel paints before Fusion's main thread gets busy.
     requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => sendToFusion(action, { tab: tab, form: form }), 60)));
+    return;
+  }
+
+  if (action === 'find_orphans') {
+    const text = document.getElementById('orphan-text');
+    if (text) text.textContent = 'Looking...';
+    sendToFusion('find_orphans', { tab: tab, form: readFormFromDom(tab) });
+    return;
+  }
+  if (action === 'move_orphans') {
+    const btn = document.getElementById('orphan-move');
+    showConfirmModal('Move old files', 'Move the listed old files into the !Superseded folder? Nothing is deleted.').then(ok => {
+      if (!ok) return;
+      if (btn) btn.disabled = true;
+      sendToFusion('move_orphans', {});
+    });
+    return;
+  }
+
+  if (action === 'open_search_browser') {
+    sendToFusion('open_search_browser', {});
+    return;
+  }
+
+  if (action === 'open_output_folder') {
+    sendToFusion('open_output_folder', { tab: tab, form: readFormFromDom(tab) });
     return;
   }
 

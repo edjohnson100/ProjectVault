@@ -6,6 +6,7 @@
 </head>
 <body>
   <div id="app">
+    <div class="top-bar" id="top-bar">
     <div class="header">
       <div>
         <h2>ProjectVault</h2>
@@ -19,11 +20,12 @@
       <button class="tab-button" data-tab="backup">Backup</button>
       <button class="tab-button" data-tab="themes">Themes</button>
     </div>
+    </div>
 
     <div id="notification" class="notification hidden"></div>
 
     <div id="tab-search" class="tab-panel active">
-      <details class="section" open>
+      <details class="section sticky-filters" open>
         <summary>Search your cloud files</summary>
         <input type="search" id="search-query" placeholder="Type part of a name, folder or project..." autocomplete="off">
         <div class="filter-grid">
@@ -56,6 +58,13 @@
               <option value="unscanned">Designs not scanned yet</option>
             </select>
           </label>
+          <label>Backup
+            <select id="search-backup">
+              <option value="">Any</option>
+              <option value="done">Backed up</option>
+              <option value="never">Never backed up</option>
+            </select>
+          </label>
           <label>Sort by
             <select id="search-sort">
               <option value="name">Name</option>
@@ -64,7 +73,14 @@
             </select>
           </label>
         </div>
-        <span class="field-hint" id="search-count">Index a project below to start searching.</span>
+      </details>
+
+      <details class="section" id="results-section" open>
+        <summary>Results <span class="badge" id="search-count-badge"></span></summary>
+        <div class="actions secondary browser-hide">
+          <button type="button" data-action="open_search_browser" data-tab="search" title="Open this search in your web browser for a larger view">Open in browser</button>
+        </div>
+        <span class="field-hint" id="search-count">Back up or index a project to start searching.</span>
         <div id="search-results" class="results"></div>
       </details>
 
@@ -93,7 +109,37 @@
 
     <div id="tab-backup" class="tab-panel">
       <details class="section" open>
+        <summary>What to do</summary>
+        <select id="backup.mode">
+          <option value="backup">Back up (export files, then index and scan)</option>
+          <option value="scan">Index and scan only (exports nothing)</option>
+        </select>
+        <span class="field-hint" id="backup-mode-hint"></span>
+      </details>
+
+      <details class="section" open>
         <summary>What to back up</summary>
+        <label for="backup.scope">Scope
+          <select id="backup.scope">
+            <option value="one">One project (optionally one folder)</option>
+            <option value="selected">Several projects, whole</option>
+          </select>
+        </label>
+
+        <div id="backup-batch-scope" class="hidden">
+          <div class="field-row">
+            <input type="search" id="batch-filter" placeholder="Filter projects..." autocomplete="off">
+            <button type="button" id="batch-load-projects" data-action="load_projects" data-tab="backup" title="Read every project in your hub into this list (can be slow on a large hub)">Load list</button>
+          </div>
+          <div class="actions secondary">
+            <button type="button" id="batch-select-all">Tick shown</button>
+            <button type="button" id="batch-select-none">Untick shown</button>
+          </div>
+          <div id="backup-batch-list" class="check-list"></div>
+          <span class="field-hint" id="backup-batch-hint">Click "Load list", then tick the projects to run. Projects run one after another; each saves its own index, stats and log when it finishes, so Stop or a crash only loses the project in progress.</span>
+        </div>
+
+        <div id="backup-single-scope">
         <label for="backup.project">Cloud project</label>
         <div class="field-row">
           <select id="backup.project" data-dynamic-options>
@@ -113,23 +159,27 @@
           <button type="button" id="backup-load-folders" data-action="load_folders" data-tab="backup" title="Read this project's folders into the list (can be slow on a large project)">Load list</button>
         </div>
         <span class="field-hint" id="backup-folder-hint">"(Entire project)" backs up everything from the root. Click "Load list" to pick a single folder.</span>
+        </div>
       </details>
 
-      <details class="section" open>
+      <details class="section export-only" open>
         <summary>Where to save it</summary>
         <label for="backup.destination">Local parent folder
           <input type="text" id="backup.destination" placeholder="Choose the folder to save into...">
         </label>
         <span class="field-error" data-error-for="destination"></span>
         <div class="actions secondary">
-          <button type="button" data-action="browse_destination" data-tab="backup">Browse&hellip;</button>
+          <button type="button" class="btn-primary" data-action="browse_destination" data-tab="backup">Browse&hellip;</button>
         </div>
         <span class="field-hint">This is the <strong>parent</strong> folder. ProjectVault creates a subfolder inside it named after the cloud project (plus matching subfolders if you chose a folder above).</span>
+        <div class="actions secondary">
+          <button type="button" data-action="open_output_folder" data-tab="backup" title="Open the backup location in your file manager">Open output folder</button>
+        </div>
         <span class="field-hint highlight" id="backup-dest-preview"></span>
         <span class="field-hint">!Project_Export_Log.txt is kept in the project's subfolder.</span>
       </details>
 
-      <details class="section" open>
+      <details class="section export-only" open>
         <summary>Design formats</summary>
         <label for="backup.fmtF3d">
           <input type="checkbox" id="backup.fmtF3d">Fusion archive (.f3d)
@@ -147,17 +197,14 @@
         <span class="field-hint">STEP, STL and 3MF each export the whole design as one file (all visible bodies). Mesh files use high refinement. Each extra format adds export time on the first run; repeat runs only redo missing or outdated files.</span>
       </details>
 
-      <details class="section" open>
+      <details class="section export-only" open>
         <summary>Options</summary>
         <label for="backup.skipUpToDate">
           <input type="checkbox" id="backup.skipUpToDate">Skip files that are already up to date
         </label>
         <span class="field-hint">Faster for repeat backups: unchanged designs are never opened. Turn off to overwrite everything.</span>
 
-        <label for="backup.scanOnly">
-          <input type="checkbox" id="backup.scanOnly">Scan changelog attributes only (nothing is exported)
-        </label>
-        <span class="field-hint">Opens each design just to count its Changelog Sidecar entries and attributes so Search can filter on them. Needs no destination folder. Normal backups record these stats too, but only for designs they actually open (not skipped ones).</span>
+        <span class="field-hint">Every backup also refreshes the Search index for the files it walks and reads each design's Changelog Sidecar stats. A design that is skipped as up to date is still opened (without exporting) if it has never been scanned or changed since its last scan.</span>
 
         <label for="backup.includeOther">
           <input type="checkbox" id="backup.includeOther">Also download non-design files (txt, csv, zip, images, etc.)
@@ -178,15 +225,25 @@
         <span class="field-hint">Used by "Open and auto-export". DXF/DWG are preview API features; CSV table export is not available through the API.</span>
       </details>
 
+      <details class="section export-only">
+        <summary>Clean up renamed files</summary>
+        <span class="field-hint">Renaming or moving a design in the cloud makes the next backup write a new file, and the old copy stays. Backups now move those old copies to a !Superseded folder automatically. This button finds ones left over from earlier backups: local files in the project above (and the destination folder) that match no cloud file in the local index. Nothing is deleted; files are moved to !Superseded inside the project folder.</span>
+        <div class="actions secondary">
+          <button type="button" id="orphan-find" class="btn-primary" data-action="find_orphans" data-tab="backup">Find old files</button>
+          <button type="button" id="orphan-move" data-action="move_orphans" data-tab="backup" disabled>Move them to !Superseded</button>
+        </div>
+        <pre class="result-text" id="orphan-text"></pre>
+      </details>
+
       <details class="section">
         <summary>Backup profiles</summary>
         <div class="config-active" id="backup-config-active"></div>
         <div class="actions secondary">
-          <button type="button" data-config-action="load" data-tab="backup">Load&hellip;</button>
-          <button type="button" data-config-action="delete" data-tab="backup">Delete&hellip;</button>
+          <button type="button" class="btn-primary" data-config-action="load" data-tab="backup">Load&hellip;</button>
+          <button type="button" class="btn-danger-outline" data-config-action="delete" data-tab="backup">Delete&hellip;</button>
         </div>
         <div class="actions secondary">
-          <button type="button" data-config-action="save_as" data-tab="backup">Save As&hellip;</button>
+          <button type="button" class="btn-primary" data-config-action="save_as" data-tab="backup">Save As&hellip;</button>
           <button type="button" id="backup-config-update" data-config-action="update_current" data-tab="backup">Update Current</button>
         </div>
         <div class="actions secondary">
@@ -222,11 +279,11 @@
         <span class="field-hint">Font settings apply on top of whichever theme is selected above, and are included when you export a theme below.</span>
 
         <div class="actions secondary">
-          <button type="button" id="theme-import-json">Import theme.json&hellip;</button>
+          <button type="button" id="theme-import-json" class="btn-primary">Import theme.json&hellip;</button>
           <button type="button" id="theme-export-json">Export theme.json&hellip;</button>
         </div>
         <div class="actions secondary">
-          <button type="button" id="theme-import-css">Import style.css&hellip;</button>
+          <button type="button" id="theme-import-css" class="btn-primary">Import style.css&hellip;</button>
           <button type="button" id="theme-export-css">Export style.css&hellip;</button>
         </div>
         <div class="actions secondary">
@@ -234,6 +291,23 @@
           <button type="button" id="theme-factory-reset">Factory Reset Themes</button>
         </div>
         <span class="field-hint" id="theme-import-hint"></span>
+      </details>
+
+      <details class="section" open>
+        <summary>Preview</summary>
+        <span class="field-hint">How the current theme colors the controls used in this add-in.</span>
+        <div class="preview-row">
+          <button type="button" class="btn-primary" tabindex="-1">Primary</button>
+          <button type="button" class="btn-secondary" tabindex="-1">Secondary</button>
+          <button type="button" class="btn-success" tabindex="-1">Success</button>
+          <button type="button" class="btn-danger" tabindex="-1">Danger</button>
+        </div>
+        <div class="preview-row">
+          <span class="badge kind-design">Design</span>
+          <span class="badge kind-assembly">Linked assembly</span>
+          <span class="badge kind-drawing">Drawing</span>
+          <span class="badge">File</span>
+        </div>
       </details>
     </div>
 
@@ -260,7 +334,7 @@
         </div>
       </div>
 
-      <div class="field-hint version-footer">ProjectVault<br><span id="footerVersion">vX.Y.Z</span>, November 2026</div>
+      <div class="field-hint version-footer">ProjectVault<br><span id="footerVersion">vX.Y.Z</span>, December 2026</div>
     </div>
   </div>
 

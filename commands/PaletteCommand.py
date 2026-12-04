@@ -14,6 +14,7 @@ import sys
 import datetime
 import subprocess
 import json
+import webbrowser
 
 from .. import config
 from ..lib import fusionAddInUtils as futil
@@ -22,6 +23,9 @@ from ..lib import configUtils
 from ..lib import exporter
 from ..lib import report
 from ..lib import catalog
+from ..lib import orphans
+from ..lib import backup_history
+from ..lib import webview
 
 app = adsk.core.Application.get()
 ui = app.userInterface
@@ -39,6 +43,12 @@ UI_DEFAULTS_CONFIG_PATH = os.path.join(CONFIG_FOLDER_PATH, 'ui_defaults.json')
 
 PALETTE_VERSION = 1
 
+# Where _write_breadcrumb records the file a run is working on (read it after a crash)
+BREADCRUMB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'last_activity.txt')
+
+# Old-file candidates found by "Find old files" (the page only ever asks to move what Python found)
+_orphan_state = {'top': '', 'files': []}
+
 # Export folder of the last finished backup (holds !Project_Export_Log.txt)
 _last_log_dir = ''
 
@@ -53,12 +63,13 @@ _handlers = []
 DEFAULT_BACKUP = {
     'project': '',
     'folder': '',
+    'scope': 'one',            # 'one' project (+ optional folder) or 'selected' (several whole projects)
+    'mode': 'backup',          # 'backup' or 'scan' (index and scan only, exports nothing)
     'destination': '',
     'includeOther': False,
     'drawingMode': 'skip',
     'drawingFormats': 'pdf',
     'skipUpToDate': True,
-    'scanOnly': False,
     'fmtF3d': True,
     'fmtStep': False,
     'fmtStl': False,
@@ -72,9 +83,9 @@ DEFAULTS_BY_TAB = {
 
 def validate_backup(form: dict) -> dict:
     fieldErrors = {}
-    if not (form.get('project') or '').strip():
+    if form.get('scope') != 'selected' and not (form.get('project') or '').strip():
         fieldErrors['project'] = 'Enter a cloud project name'
-    if form.get('scanOnly'):
+    if form.get('mode') == 'scan':
         return {'valid': not fieldErrors, 'fieldErrors': fieldErrors, 'computed': {}}  # nothing is exported
     destination = (form.get('destination') or '').strip()
     if not destination:
@@ -91,6 +102,21 @@ def validate_backup(form: dict) -> dict:
 VALIDATE_BY_TAB = {
     'backup': validate_backup,
 }
+
+
+def _options_from_form(form: dict, project: str, folder: str):
+    return exporter.ExportOptions(
+        project_name=project,
+        folder_path=folder,
+        dest_dir=form.get('destination'),
+        include_other_files=form.get('includeOther'),
+        drawing_mode=form.get('drawingMode'),
+        drawing_formats=exporter.ExportOptions.parse_formats(form.get('drawingFormats')),
+        skip_up_to_date=form.get('skipUpToDate'),
+        scan_only=form.get('mode') == 'scan',
+        design_formats=[f for f, key in (('f3d', 'fmtF3d'), ('step', 'fmtStep'),
+                                         ('stl', 'fmtStl'), ('3mf', 'fmt3mf')) if form.get(key)],
+    )
 
 
 def _fill_active_context(form: dict) -> dict:
@@ -256,12 +282,16 @@ def stop():
         _save_palette_geometry(palette)
         palette.deleteMe()
 
-    global _handlers, _backup_event_registered, _catalog_event_registered
+    global _handlers, _backup_event_registered, _catalog_event_registered, _open_event_registered
+    if _web['server']:
+        _web['server'].stop()
+        _web['server'] = None
+    _open_event_registered = False
     _run['gen'] = None
     _catalog_run['gen'] = None
     exporter.clear_run_state()
     catalog.clear_run_state()
-    for event_id in (BACKUP_EVENT_ID, CATALOG_EVENT_ID):
+    for event_id in (BACKUP_EVENT_ID, CATALOG_EVENT_ID, OPEN_EVENT_ID):
         try:
             app.unregisterCustomEvent(event_id)
         except Exception:
@@ -403,7 +433,7 @@ def _send_config_list(palette: adsk.core.Palette, tab: str):
 # custom event runs one step and fires the next, which lets Fusion deliver a Stop click in between.
 # ------------------------------------------------------------------------------
 BACKUP_EVENT_ID = f'{config.ADDIN_NAME}_backup_step'
-_run = {'gen': None, 'palette': None}
+_run = {'gen': None, 'palette': None, 'stop_batch': False}
 _backup_event_registered = False
 
 
@@ -467,7 +497,130 @@ def _try_send(action: str, payload: dict) -> bool:
         return False
 
 
+def _run_search(data):
+    result = catalog.search(
+        query=data.get('query', ''), project_id=data.get('project', ''),
+        kind=data.get('kind', ''), max_age_days=int(data.get('days') or 0),
+        sort=data.get('sort', 'name'),
+        changelog=data.get('changelog', ''), backup=data.get('backup', ''))
+    result['seq'] = data.get('seq', 0)
+    return result
+
+
+def _backup_file_for(file_id):
+    """The backed-up file to show for a cloud id (from the local history, never from the page)."""
+    files = (backup_history.load().get(file_id or '') or {}).get('files') or {}
+    existing = {fmt: p for fmt, p in files.items() if os.path.isfile(p)}
+    if not existing:
+        return None
+    fmt = next((f for f in ('f3d', 'step', 'file', 'pdf') if f in existing), next(iter(existing)))
+    return existing[fmt]
+
+
+NO_BACKUP_MESSAGE = ('No backed-up file found for this item (not backed up yet, or the file was moved '
+                     'or deleted)')
+
+
+def _open_in_file_manager(path, select=False):
+    """Open a folder in Explorer/Finder, or (select=True) open the folder with `path` highlighted."""
+    if sys.platform.startswith('win'):
+        if select:
+            subprocess.Popen(f'explorer /select,"{os.path.normpath(path)}"')  # explorer exits 1 on success
+        else:
+            os.startfile(os.path.normpath(path))
+    elif sys.platform == 'darwin':
+        subprocess.Popen(['open', '-R', path] if select else ['open', path])
+    else:
+        subprocess.Popen(['xdg-open', os.path.dirname(path) if select else path])
+
+
+def _write_reports(result):
+    """Log the full report to Text Commands and the project's log file; returns the preview text."""
+    global _last_log_dir
+    preview_text, full_text = report.build_reports(result)
+    app.log(f'[{config.ADDIN_NAME}] Batch Export Complete' + chr(10) + full_text)
+    log_error = report.write_project_log(result.root_export_dir, full_text) if result.root_export_dir else None
+    if log_error:
+        app.log(f'[{config.ADDIN_NAME}] Could not write {report.LOG_FILE_NAME}: {log_error}')
+    _last_log_dir = result.root_export_dir if result.root_export_dir and not log_error else ''
+    return preview_text
+
+
+def _write_breadcrumb(text):
+    """Overwrite last_activity.txt with what the run is about to do. If Fusion crashes there is
+    no Python traceback, but this file still names the last file or project being touched."""
+    try:
+        with open(BREADCRUMB_PATH, 'w', encoding='utf-8') as f:
+            f.write(f"{datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}  {text}\n")
+    except Exception:
+        pass
+
+
+def _run_batch(names, form):
+    """Generator: run the same backup/scan over several whole projects, one at a time.
+    Each project saves its own index, stats, history and log when it finishes, so a crash or
+    Stop loses at most the project in progress. Returns a summary dict for _finish_batch."""
+    lines = []
+    failed = 0
+    cancelled = False
+    total = len(names)
+    scan = form.get('mode') == 'scan'
+    for i, name in enumerate(names, 1):
+        if _run.get('stop_batch'):
+            cancelled = True
+            break
+        prefix = f'[{i}/{total}] {name}: '
+        app.log(f'[{config.ADDIN_NAME}] Starting project {i} of {total}: {name}')
+        _write_breadcrumb(prefix + 'starting')
+
+        def on_progress(message, done, total_files, stats, _prefix=prefix):
+            _write_breadcrumb(_prefix + message)
+            _try_send('backup_status', {'running': True, 'message': _prefix + message, 'done': done,
+                                        'total': total_files, 'stats': stats})
+
+        result = yield from exporter.run_export(app, ui, _options_from_form(form, name, ''), on_progress)
+        if result.error:
+            lines.append(f'{name}: {result.error}')
+        else:
+            _write_reports(result)
+            failed += len(result.failed_files)
+            if scan:
+                lines.append(f'{name}: scanned {result.scanned_count}, already current {result.skipped_count}, '
+                             f'failed {len(result.failed_files)}')
+            else:
+                lines.append(f'{name}: exported {result.exported_count}, skipped {result.skipped_count}, '
+                             f'failed {len(result.failed_files)}')
+        if result.cancelled or _run.get('stop_batch'):
+            cancelled = True
+            break
+        yield  # let Fusion breathe between projects
+    return {'batch': True, 'lines': lines, 'failed': failed, 'cancelled': cancelled,
+            'done': len(lines), 'total': total}
+
+
+def _finish_batch(summary):
+    try:
+        head = (f"Stopped after {summary['done']} of {summary['total']} projects."
+                if summary['cancelled'] else f"Finished {summary['done']} of {summary['total']} projects.")
+        text = head + '\n\n' + '\n'.join(summary['lines'])
+        text += '\n\nEach project has its own report in the Text Commands window and in its export folder (when exporting).'
+        app.log(f'[{config.ADDIN_NAME}] {head}' + chr(10) + chr(10).join(summary['lines']))
+        _try_send('backup_status', {'running': False})
+        _try_send('catalog_state', _catalog_state_payload())
+        shown = _try_send('backup_result', {'text': text, 'failed': summary['failed'], 'hasLog': bool(_last_log_dir)})
+        _try_send('notification', {'type': 'success' if not summary['failed'] else 'info',
+                                   'message': 'Batch stopped' if summary['cancelled'] else 'Batch complete'})
+        if not shown:
+            ui.messageBox(f'{head} The {config.CMD_NAME} palette was closed; see the Text Commands window.',
+                          config.CMD_NAME)
+    except Exception:
+        app.log(f'{config.CMD_NAME} finishing the batch failed:\n{traceback.format_exc()}')
+
+
 def _finish_backup(palette, result):
+    if isinstance(result, dict) and result.get('batch'):
+        _finish_batch(result)
+        return
     # Reports and the log file come first and never depend on the palette: it may have been
     # closed mid-run (opening a drawing does this), and the user still needs the log.
     try:
@@ -478,15 +631,10 @@ def _finish_backup(palette, result):
                 app.log(f'[{config.ADDIN_NAME}] Backup error: {result.error}')
             return
 
-        preview_text, full_text = report.build_reports(result)
-        app.log(f'[{config.ADDIN_NAME}] Batch Export Complete' + chr(10) + full_text)
-        log_error = report.write_project_log(result.root_export_dir, full_text) if result.root_export_dir else None
-        if log_error:
-            app.log(f'[{config.ADDIN_NAME}] Could not write {report.LOG_FILE_NAME}: {log_error}')
-        global _last_log_dir
-        _last_log_dir = result.root_export_dir if result.root_export_dir and not log_error else ''
+        preview_text = _write_reports(result)
 
         _try_send('backup_status', {'running': False})
+        _try_send('catalog_state', _catalog_state_payload())  # the backup refreshed the search index
         shown = _try_send('backup_result', {'text': preview_text, 'failed': len(result.failed_files),
                                             'hasLog': bool(_last_log_dir)})
         _try_send('notification', {
@@ -575,14 +723,92 @@ def _finish_index(palette, res):
         app.log(f'{config.CMD_NAME} finishing the index failed:\n{traceback.format_exc()}')
 
 
-def _send_catalog_state(palette):
+def _catalog_state_payload():
     active_name = ''
     try:
         if app.data.activeProject:
             active_name = app.data.activeProject.name
     except Exception:
         pass
-    _send(palette, 'catalog_state', {'projects': catalog.summary(), 'activeProject': active_name})
+    return {'projects': catalog.summary(), 'activeProject': active_name}
+
+
+def _send_catalog_state(palette):
+    _send(palette, 'catalog_state', _catalog_state_payload())
+
+
+# ------------------------------------------------------------------------------
+# Browser view of the Search tab (lib/webview.py). Server threads must not touch the Fusion API:
+# they read local files only, and hand "Open in Fusion" to the main thread with a custom event.
+# ------------------------------------------------------------------------------
+RESOURCES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'resources')
+OPEN_EVENT_ID = f'{config.ADDIN_NAME}_open_file'
+_web = {'server': None, 'theme_messages': []}
+_open_event_registered = False
+
+
+def _open_file_in_fusion(file_id):
+    """Main thread only. Returns an error message, or None when the file was opened."""
+    try:
+        data_file = app.data.findFileById(file_id) if file_id else None
+        if not data_file:
+            return 'That file was not found in the cloud (deleted or moved?). Re-index the project.'
+        app.documents.open(data_file, True)
+        return None
+    except Exception:
+        app.log(f'{config.CMD_NAME} open_file failed:\n{traceback.format_exc()}')
+        return 'Could not open the file, see the Text Commands window'
+
+
+class OpenFileHandler(adsk.core.CustomEventHandler):
+    def notify(self, args):
+        try:
+            info = json.loads(adsk.core.CustomEventArgs.cast(args).additionalInfo or '{}')
+            error = _open_file_in_fusion(info.get('id'))
+            if error:
+                _try_send('notification', {'type': 'error', 'message': error})
+        except Exception:
+            app.log(f'{config.CMD_NAME} open_file event failed:\n{traceback.format_exc()}')
+
+
+def _ensure_open_event():
+    global _open_event_registered
+    if _open_event_registered:
+        return
+    try:
+        app.unregisterCustomEvent(OPEN_EVENT_ID)
+    except Exception:
+        pass
+    event = app.registerCustomEvent(OPEN_EVENT_ID)
+    handler = OpenFileHandler()
+    event.add(handler)
+    _handlers.append(handler)
+    _open_event_registered = True
+
+
+def _browser_handlers():
+    """Actions the browser view may call. Each returns [[action, payload], ...] to push to the page."""
+    def init(data):
+        messages = list(_web['theme_messages'])
+        messages.append(['catalog_state', {'projects': catalog.summary(), 'activeProject': ''}])
+        messages.append(['init_data', {'version': config.ADDIN_VERSION}])
+        return messages
+
+    def search(data):
+        return [['search_results', _run_search(data)]]
+
+    def show_backup(data):
+        path = _backup_file_for(data.get('id'))
+        if not path:
+            return [['notification', {'type': 'error', 'message': NO_BACKUP_MESSAGE}]]
+        _open_in_file_manager(path, select=True)
+        return []
+
+    def open_file(data):
+        app.fireCustomEvent(OPEN_EVENT_ID, json.dumps({'id': str(data.get('id') or '')}))  # safe from any thread
+        return [['notification', {'type': 'info', 'message': 'Sent to Fusion. The file opens in the Fusion window.'}]]
+
+    return {'get_defaults': init, 'search': search, 'show_backup': show_backup, 'open_file': open_file}
 
 
 class PaletteHtmlEventHandler(adsk.core.HTMLEventHandler):
@@ -666,6 +892,8 @@ class PaletteHtmlEventHandler(adsk.core.HTMLEventHandler):
                 self._handle_start_backup(palette, tab, form)
 
             elif action == 'stop_backup':
+                if _run['gen'] is not None:
+                    _run['stop_batch'] = True  # also ends a multi-project run between projects
                 already = exporter.stop_is_requested()
                 at = exporter.request_stop()
                 now = datetime.datetime.now().strftime('%H:%M:%S')
@@ -687,16 +915,25 @@ class PaletteHtmlEventHandler(adsk.core.HTMLEventHandler):
                 _send_catalog_state(palette)
 
             elif action == 'search':
-                result = catalog.search(
-                    query=data.get('query', ''), project_id=data.get('project', ''),
-                    kind=data.get('kind', ''), max_age_days=int(data.get('days') or 0),
-                    sort=data.get('sort', 'name'),
-                    changelog=data.get('changelog', ''))
-                result['seq'] = data.get('seq', 0)
-                _send(palette, 'search_results', result)
+                _send(palette, 'search_results', _run_search(data))
+
+            elif action == 'open_search_browser':
+                self._handle_open_search_browser(palette)
+
+            elif action == 'find_orphans':
+                self._handle_find_orphans(palette, form)
+
+            elif action == 'move_orphans':
+                self._handle_move_orphans(palette)
 
             elif action == 'open_file':
                 self._handle_open_file(palette, data.get('id'))
+
+            elif action == 'open_output_folder':
+                self._handle_open_output_folder(palette, form)
+
+            elif action == 'show_backup':
+                self._handle_show_backup(palette, data.get('id'))
 
             elif action == 'open_log':
                 self._open_log(palette, reveal_folder=False)
@@ -799,20 +1036,16 @@ class PaletteHtmlEventHandler(adsk.core.HTMLEventHandler):
             _send(palette, 'backup_status', {'running': False})
             return
 
-        options = exporter.ExportOptions(
-            project_name=form.get('project'),
-            folder_path=form.get('folder'),
-            dest_dir=form.get('destination'),
-            include_other_files=form.get('includeOther'),
-            drawing_mode=form.get('drawingMode'),
-            drawing_formats=exporter.ExportOptions.parse_formats(form.get('drawingFormats')),
-            skip_up_to_date=form.get('skipUpToDate'),
-            scan_only=form.get('scanOnly'),
-            design_formats=[f for f, key in (('f3d', 'fmtF3d'), ('step', 'fmtStep'),
-                                             ('stl', 'fmtStl'), ('3mf', 'fmt3mf')) if form.get(key)],
-        )
+        batch_names = []
+        if form.get('scope') == 'selected':
+            batch_names = [str(n).strip() for n in (form.get('projects') or []) if str(n).strip()]
+            if not batch_names:
+                _send(palette, 'notification', {'type': 'error', 'message': 'Tick at least one project first'})
+                _send(palette, 'backup_status', {'running': False})
+                return
 
         def on_progress(message, done, total, stats):
+            _write_breadcrumb(message)
             try:
                 _send(palette, 'backup_status', {'running': True, 'message': message, 'done': done,
                                                  'total': total, 'stats': stats})
@@ -824,7 +1057,12 @@ class PaletteHtmlEventHandler(adsk.core.HTMLEventHandler):
         _send(palette, 'backup_status', {'running': True, 'message': 'Starting...', 'done': 0, 'total': 0})
         _ensure_backup_event()
         _run['palette'] = palette
-        _run['gen'] = exporter.run_export(app, ui, options, on_progress)
+        _run['stop_batch'] = False
+        if batch_names:
+            _run['gen'] = _run_batch(batch_names, form)
+        else:
+            _run['gen'] = exporter.run_export(app, ui, _options_from_form(form, form.get('project'), form.get('folder')),
+                                              on_progress)
         app.fireCustomEvent(BACKUP_EVENT_ID)  # first step runs after this handler returns
 
     # -- Catalog / Search -----------------------------------------------------
@@ -848,18 +1086,109 @@ class PaletteHtmlEventHandler(adsk.core.HTMLEventHandler):
         _catalog_run['gen'] = catalog.crawl_project(app, project_name, on_progress)
         app.fireCustomEvent(CATALOG_EVENT_ID)
 
+    # -- Old files from renamed/moved designs ---------------------------------
+    def _handle_find_orphans(self, palette, form):
+        form = form or {}
+        project = (form.get('project') or '').strip()
+        dest = (form.get('destination') or '').strip()
+        _orphan_state.update({'top': '', 'files': []})
+        if not project or not dest or not os.path.isdir(dest):
+            _send(palette, 'orphan_result', {'ok': False, 'text': 'Choose the project and an existing destination folder first.'})
+            return
+        top = orphans.project_top(dest, project)
+        if not os.path.isdir(top):
+            _send(palette, 'orphan_result', {'ok': False, 'text': 'No backup folder yet at:\n' + top})
+            return
+        proj = next((p for p in catalog.load()['projects'].values()
+                     if p.get('name', '').lower() == project.lower()), None)
+        if not proj or not proj.get('files'):
+            _send(palette, 'orphan_result', {'ok': False, 'text': (
+                'This project is not in the local index yet. Run a backup or "Index and scan only" '
+                'for it first, so there is a current list of cloud names to compare against.')})
+            return
+        found = orphans.find_orphans(top, proj['files'])
+        _orphan_state.update({'top': top, 'files': found})
+        if not found:
+            text = 'No old files found: every local file matches a cloud file in the index.'
+        else:
+            lines = [os.path.relpath(p, top) for p in found[:60]]
+            if len(found) > 60:
+                lines.append(f'... and {len(found) - 60} more')
+            text = (f'{len(found)} local file(s) match no cloud file in the index (last indexed '
+                    f'{catalog.format_date(proj.get("indexedAt", 0))}).\n' + '\n'.join(lines))
+        _send(palette, 'orphan_result', {'ok': True, 'count': len(found), 'text': text})
+
+    def _handle_move_orphans(self, palette):
+        top, files = _orphan_state['top'], list(_orphan_state['files'])
+        _orphan_state.update({'top': '', 'files': []})
+        if not top or not files:
+            _send(palette, 'orphan_result', {'ok': False, 'text': 'Nothing to move. Click "Find old files" first.'})
+            return
+        moved, errors = orphans.move_to_superseded(top, files)
+        app.log(f'[{config.ADDIN_NAME}] Moved {len(moved)} old file(s) to {orphans.SUPERSEDED_DIR} in {top}'
+                + ('\n' + '\n'.join(errors) if errors else ''))
+        text = f'Moved {len(moved)} file(s) to {orphans.SUPERSEDED_DIR} inside the project folder.'
+        if errors:
+            text += f'\n{len(errors)} could not be moved, see the Text Commands window.'
+        _send(palette, 'orphan_result', {'ok': True, 'count': 0, 'moved': True, 'text': text})
+
     def _handle_open_file(self, palette, file_id):
         """Open a cataloged file in Fusion. The id comes from the catalog the page was shown."""
+        error = _open_file_in_fusion(file_id)
+        if error:
+            _send(palette, 'notification', {'type': 'error', 'message': error})
+
+    # -- Search in a browser window -------------------------------------------
+    def _handle_open_search_browser(self, palette):
         try:
-            data_file = app.data.findFileById(file_id) if file_id else None
-            if not data_file:
-                _send(palette, 'notification', {'type': 'error',
-                                                'message': 'That file was not found in the cloud (deleted or moved?). Re-index the project.'})
-                return
-            app.documents.open(data_file, True)
+            server = _web['server']
+            if server is None:
+                server = _web['server'] = webview.SearchServer(RESOURCES_DIR, _browser_handlers())
+            _ensure_open_event()
+            # Theme messages are built here, on the main thread, so server threads never touch config files
+            _web['theme_messages'] = [
+                ['set_state', {'tab': 'theme', 'form': _load_theme(),
+                               'importedThemes': appConfig.load_imported_themes(), 'source': 'defaults'}],
+            ]
+            webbrowser.open(server.start())
+            _send(palette, 'notification', {'type': 'info', 'message': 'Opened Search in your browser. It stays available until you close Fusion or this add-in.'})
         except Exception:
-            app.log(f'{config.CMD_NAME} open_file failed:\n{traceback.format_exc()}')
-            _send(palette, 'notification', {'type': 'error', 'message': 'Could not open the file, see the Text Commands window'})
+            app.log(f'{config.CMD_NAME} open search in browser failed:\n{traceback.format_exc()}')
+            _send(palette, 'notification', {'type': 'error', 'message': 'Could not start the browser view, see the Text Commands window'})
+
+    def _handle_open_output_folder(self, palette, form):
+        """Open the backup destination in Explorer/Finder: the project's subfolder (and chosen
+        folder) when it exists, otherwise the parent folder."""
+        try:
+            form = form or {}
+            dest = (form.get('destination') or '').strip()
+            if not dest or not os.path.isdir(dest):
+                _send(palette, 'notification', {'type': 'error', 'message': 'Choose an existing destination folder first'})
+                return
+            target = dest
+            project = (form.get('project') or '').strip()
+            if project and form.get('scope') != 'selected':
+                folder = [exporter.sanitize_name(p) for p in (form.get('folder') or '').replace('\\', '/').split('/') if p]
+                candidate = os.path.join(orphans.project_top(dest, project), *folder)
+                if os.path.isdir(candidate):
+                    target = candidate
+            _open_in_file_manager(target)
+        except Exception:
+            app.log(f'{config.CMD_NAME} open output folder failed:\n{traceback.format_exc()}')
+            _send(palette, 'notification', {'type': 'error', 'message': 'Could not open the folder'})
+
+    def _handle_show_backup(self, palette, file_id):
+        """Show a design's backed-up file in Explorer/Finder. The path comes from the local backup
+        history for that cloud id, never from the page."""
+        try:
+            path = _backup_file_for(file_id)
+            if not path:
+                _send(palette, 'notification', {'type': 'error', 'message': NO_BACKUP_MESSAGE})
+                return
+            _open_in_file_manager(path, select=True)
+        except Exception:
+            app.log(f'{config.CMD_NAME} show backup failed:\n{traceback.format_exc()}')
+            _send(palette, 'notification', {'type': 'error', 'message': 'Could not open the file location'})
 
     def _open_log(self, palette, reveal_folder):
         """Open the last backup's log in its associated app, or open its folder.
