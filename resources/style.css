@@ -1175,6 +1175,29 @@ details.section.sticky-filters {
   overflow-wrap: anywhere;
 }
 
+.f3z-note {
+  margin-top: 4px;
+  padding: 4px 8px;
+  font-style: italic;
+  font-size: 0.92em;
+  border-left: 3px solid var(--banner-warning-border);
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+  border-radius: 3px;
+  overflow-wrap: anywhere;
+}
+
+.f3z-note.done {
+  border-left-color: var(--btn-success);
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+}
+
+.f3z-note strong {
+  font-style: normal;
+  font-weight: 700;
+}
+
 .badge {
   background: var(--badge-bg);
   color: var(--badge-text);

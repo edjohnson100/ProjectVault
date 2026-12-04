@@ -61,7 +61,8 @@ def build_reports(result):
         sections.append((
             f"{len(result.linked_designs)} assembly design(s) have linked external components and were exported "
             "as links only (referenced parts are not embedded). Export them manually as F3Z from the "
-            "Fusion UI for a self-contained backup:", result.linked_designs))
+            "Fusion UI for a self-contained backup (Search tab: Linked F3Z = Needs F3Z export; Open in Fusion, "
+            "export F3Z, save it as Name.f3z in the Show Backup folder):", result.linked_designs))
     if result.duplicate_names:
         sections.append((
             f"{len(result.duplicate_names)} file(s) share a name with another file in the same cloud folder, "

@@ -9,6 +9,7 @@ cloud read is user-triggered; nothing here runs on startup.
 import os
 import time
 import json
+import zipfile
 import datetime
 
 from . import exporter
@@ -219,10 +220,11 @@ def merge_folder_records(project, hub, start_path, records, visited, complete):
 # ------------------------------------------------------------------------------
 # Search
 # ------------------------------------------------------------------------------
-def search(query='', project_id='', kind='', max_age_days=0, sort='name', limit=MAX_RESULTS, changelog='', backup=''):
+def search(query='', project_id='', kind='', max_age_days=0, sort='name', limit=MAX_RESULTS, changelog='', backup='', f3z=''):
     """Filter the stored records. Every word in `query` must appear in the name, folder or
     project name (case-insensitive). `changelog` filters on the scraped design stats: 'has' (entries or
-    milestones), 'none' (scanned, no changelog), 'unscanned'. Returns {'total': n, 'results': [...]}."""
+    milestones), 'none' (scanned, no changelog), 'unscanned'. `f3z` filters linked designs by their
+    manual self-contained export: 'needed' (missing, out of date or unreadable) or 'done'. Returns {'total': n, 'results': [...]}."""
     data = load()
     stats_by_id = design_stats.load()
     history_by_id = backup_history.load()
@@ -252,6 +254,10 @@ def search(query='', project_id='', kind='', max_age_days=0, sort='name', limit=
                     continue
                 if backup == 'never' and last:
                     continue
+            if f3z:
+                st = f3z_status(history_by_id.get(rec.get('id')), rec)
+                if st is None or (f3z == 'done') != (st['state'] == 'done'):
+                    continue
             if words:
                 hay = f"{rec.get('name', '')} {rec.get('folder', '')} {pname}".lower()
                 if not all(w in hay for w in words):
@@ -274,8 +280,38 @@ def search(query='', project_id='', kind='', max_age_days=0, sort='name', limit=
             'modified': format_date(rec.get('modified', 0)), 'version': rec.get('version', 0),
             'stats': stats_by_id.get(rec.get('id')),
             'backup': _backup_summary(history_by_id.get(rec.get('id')), rec),
+            'f3z': f3z_status(history_by_id.get(rec.get('id')), rec),
         })
     return {'total': len(hits), 'results': results}
+
+
+def f3z_status(entry, rec):
+    """Status of the manual, self-contained F3Z export of a linked design (None for other items).
+
+    The backup can only write a link-only archive (`Name.f3z.f3d`). The user opens the design in
+    Fusion, exports a true F3Z and saves it as `Name.f3z` in that same folder. Nothing is stored:
+    the state is derived from the file itself each time. 'done' = a readable zip that is newer than
+    the cloud version; 'stale' = the cloud changed since; 'invalid' = not a zip; 'needed' = missing
+    (or not backed up yet, so the folder is unknown, name is None)."""
+    if rec.get('kind') != 'assembly' or not rec.get('links'):
+        return None
+    linkonly = ((entry or {}).get('files') or {}).get('f3d') or ''
+    if not linkonly.lower().endswith('.f3z.f3d'):
+        return {'state': 'needed', 'name': None, 'when': ''}
+    path = linkonly[:-4]
+    name = os.path.basename(path)
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return {'state': 'needed', 'name': name, 'when': ''}
+    when = format_date(mtime)
+    if not zipfile.is_zipfile(path):
+        state = 'invalid'
+    elif mtime + 60 < rec.get('modified', 0):
+        state = 'stale'
+    else:
+        state = 'done'
+    return {'state': state, 'name': name, 'when': when}
 
 
 def _backup_summary(entry, rec):

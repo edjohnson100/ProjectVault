@@ -1,5 +1,5 @@
 # ProjectVault
-**Version:** 2.1.0
+**Version:** 2.2.0
 
 **Author:** Ed Johnson (Making With An EdJ)
 
@@ -24,6 +24,11 @@ Fusion stores your designs in the cloud, and exporting them by hand means openin
 * **Backup profiles and themes:** Save your settings as named profiles, and choose from the seven standard themes (plus System).
 
 ---
+## ✨ What's New in v2.2.0
+
+* **Self-contained F3Z tracking for linked assemblies:** A backup can only save a linked design with its links (`Name.f3z.f3d`). Find them with the Search tab's new **Linked F3Z** filter (**Needs F3Z export** / **F3Z saved**), click **Open in Fusion**, export an F3Z, and save it as `Name.f3z` in the **Show Backup** folder (the card shows the exact name). The next search marks it saved, and flags it **out of date** if the cloud design changes later or **not readable** if the file is not a valid F3Z. Nothing is stored or written to your designs.
+* **Smaller app icons:** The add-in icon images are much smaller, so the download is about half the size.
+
 ## ✨ What's New in v2.1.0
 
 * **One pass does it all:** A backup now also refreshes the Search index and reads each design's changelog stats. Up-to-date designs that were never scanned are opened (without exporting) just for the scan.
@@ -96,7 +101,7 @@ Click **Start Backup**. Progress shows in the palette, and the result appears un
 
 ### Search, indexing and scanning
 
-The **Search** tab searches a local index of your cloud files (`catalog.json`, kept on this computer). Every backup refreshes the index for the files it walks, so you rarely need the separate **Index** section there. Each result shows where the file lives, when it was last modified and backed up, and (for designs) the Changelog Sidecar counts and latest entry. The filters (Project, Type, Modified, Changelog, Backup, Sort by) stay pinned at the top while results scroll. **Open in Fusion** opens the file; **Show Backup** opens your file manager on the backed-up copy. Linked assemblies have their own **Type** filter, which is handy for finding the designs you want to export by hand as F3Z.
+The **Search** tab searches a local index of your cloud files (`catalog.json`, kept on this computer). Every backup refreshes the index for the files it walks, so you rarely need the separate **Index** section there. Each result shows where the file lives, when it was last modified and backed up, and (for designs) the Changelog Sidecar counts and latest entry. The filters (Project, Type, Modified, Changelog, Backup, Linked F3Z, Sort by) stay pinned at the top while results scroll. **Open in Fusion** opens the file; **Show Backup** opens your file manager on the backed-up copy. Linked assemblies have their own **Type** filter, and the **Linked F3Z** filter lists the ones that still need a hand-exported F3Z.
 
 On the **Backup** tab, **What to do** chooses between a normal backup and **Index and scan only**. Index and scan only needs no destination or formats, exports nothing, and only opens designs whose changelog stats are missing or out of date. **Scope** chooses one project (optionally one folder) or several whole projects; click **Load list**, tick the projects, and they run one after another. For a first run over a whole library, expect it to open every design once. If Fusion ever crashes mid-run, `last_activity.txt` in the add-in folder names the project and file it was on, and the projects that already finished are saved.
 
@@ -117,7 +122,7 @@ Local file names come from the cloud names, so ProjectVault tracks each design b
 
 ### Good to know
 
-* **Linked assemblies:** A design with linked external components is saved as `Name.f3z.f3d`. It keeps its links to the original designs but does not embed the referenced parts, so it won't restore on its own if the cloud originals are deleted. The report lists these designs, so you can export them by hand as true F3Z files from Fusion's own export if you want a self-contained backup.
+* **Linked assemblies:** A design with linked external components is saved as `Name.f3z.f3d`. It keeps its links to the original designs but does not embed the referenced parts, so it won't restore on its own if the cloud originals are deleted. The report lists these designs, so you can export them by hand as true F3Z files from Fusion's own export if you want a self-contained backup. Use the Search tab's **Linked F3Z** filter to track them: save each export as `Name.f3z` next to the backed-up `Name.f3z.f3d` (**Show Backup** opens that folder) and the result card turns green. If the design changes in the cloud afterwards, it is flagged out of date.
 * **Drawings:** PDF export is the dependable option. DXF and DWG are preview features of the Fusion API, and exporting a drawing's tables as CSV isn't available through the API.
 * **Tip:** Each design is briefly opened in Fusion during export, so a first backup of a large project can take a while. Use **Stop after next export** in the palette to stop early. It takes effect at the next file that actually exports (up-to-date files are skipped past first); anything already exported is kept.
 * **Tip:** Characters that are illegal in file names (`\ / : * ? " < > |`) are stripped from folder and file names automatically.

@@ -357,6 +357,7 @@ function runSearch() {
       sort: document.getElementById('search-sort')?.value || 'name',
       changelog: document.getElementById('search-changelog')?.value || '',
       backup: document.getElementById('search-backup')?.value || '',
+      f3z: document.getElementById('search-f3z')?.value || '',
     });
   }, 180);
 }
@@ -409,6 +410,23 @@ function onSearchResults(data) {
       bkLine.textContent = 'Not backed up yet';
     }
     if (bkLine.textContent) main.appendChild(bkLine);
+    const fz = r.f3z;
+    if (fz) {
+      const fzLine = document.createElement('div');
+      fzLine.className = 'f3z-note ' + (fz.state === 'done' ? 'done' : 'todo');
+      const say = (text) => fzLine.appendChild(document.createTextNode(text));
+      const sayName = () => { const b = document.createElement('strong'); b.textContent = fz.name; fzLine.appendChild(b); };
+      if (fz.state === 'done') {
+        say(`Self-contained F3Z saved ${fz.when} ✓`);
+      } else {
+        say(fz.state === 'stale' ? `F3Z out of date (saved ${fz.when}; the cloud design changed since). `
+          : fz.state === 'invalid' ? 'The saved F3Z is not readable. '
+          : 'Needs a self-contained F3Z (the backup only has links). ');
+        if (fz.name) { say('Open in Fusion, export F3Z and save it as '); sayName(); say(' in the Show Backup folder.'); }
+        else say('Back it up first, then export F3Z into its backup folder.');
+      }
+      main.appendChild(fzLine);
+    }
     const st = r.stats;
     if (st) {
       const log = document.createElement('div');
@@ -446,7 +464,7 @@ function onSearchResults(data) {
   });
 }
 
-['search-query', 'search-project', 'search-kind', 'search-days', 'search-sort', 'search-changelog', 'search-backup'].forEach(id => {
+['search-query', 'search-project', 'search-kind', 'search-days', 'search-sort', 'search-changelog', 'search-backup', 'search-f3z'].forEach(id => {
   const el = document.getElementById(id);
   if (el) el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', runSearch);
 });

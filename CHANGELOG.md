@@ -2,6 +2,14 @@
 
 All notable changes to **ProjectVault** are documented in this file.
 
+## [2.2.0]
+
+### Added
+- **Track hand-exported F3Z files for linked assemblies.** A backup can only write a link-only archive (`Name.f3z.f3d`) for designs with linked external components. A new **Linked F3Z** filter on the Search tab (**Needs F3Z export** / **F3Z saved**) lists them. Open one in Fusion, export F3Z, and save it as `Name.f3z` in the **Show Backup** folder; the result card shows the exact name to use. Each search checks for that file, so there is nothing to re-index: the card shows **saved** (a readable zip newer than the cloud version), **out of date** (the cloud design changed after the export) or **not readable**. Nothing is stored or written into your designs, and the backup, skip check and **Clean up renamed files** leave the `.f3z` alone. The to-do card is an italic, colored callout with the file name in bold, in the theme's warning (to do) or success (done) colors. Works in Open in browser too. The backup report's linked-assembly list now points to this workflow.
+
+### Changed
+- The add-in icon images (`ProjectVaultAppIcon.png`, `toolClip.png`) are much smaller; the release zip is about half the size.
+
 ## [2.1.0]
 
 ### Added

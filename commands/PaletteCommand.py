@@ -502,7 +502,8 @@ def _run_search(data):
         query=data.get('query', ''), project_id=data.get('project', ''),
         kind=data.get('kind', ''), max_age_days=int(data.get('days') or 0),
         sort=data.get('sort', 'name'),
-        changelog=data.get('changelog', ''), backup=data.get('backup', ''))
+        changelog=data.get('changelog', ''), backup=data.get('backup', ''),
+        f3z=data.get('f3z', ''))
     result['seq'] = data.get('seq', 0)
     return result
 

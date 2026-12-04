@@ -6,7 +6,7 @@
 	"description":	{
 		"":	"Fusion Project folder exporter and backup dashboard. Recursively exports every design and subfolder in a project folder to your local system."
 	},
-	"version":	"2.1.0",
+	"version":	"2.2.0",
 	"runOnStartup":	true,
 	"supportedOS":	"windows|mac",
 	"editEnabled":	true,
