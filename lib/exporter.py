@@ -60,10 +60,33 @@ def export_design_format(design, export_mgr, fmt, path):
         raise ValueError(f"Unknown format {fmt}")
     export_mgr.execute(opts)
 DESIGN_EXTENSIONS = ("f3d", "f3z")
+DRAWING_NAME_EXT = ".f2d"  # cloud drawings; also recognised by the "not available for download" fallback
+
+
+def is_drawing_file(data_file):
+    """True when the cloud file is a drawing (by name). Drawings are processed in a final phase."""
+    try:
+        return (data_file.name or "").lower().endswith(DRAWING_NAME_EXT)
+    except Exception:
+        return False
 
 
 _stop_requested = False
 _active_result = None  # the ExportResult of the run in progress (so a Stop click can be recorded on it)
+
+
+_drawing_phase_started = False  # True from the first drawing opening until the next run starts
+
+
+def drawing_phase_started():
+    """True once the final drawing phase has begun (Fusion may then close the palette by itself)."""
+    return _drawing_phase_started
+
+
+def reset_drawing_phase():
+    """Called once when a whole run (single project or batch) starts."""
+    global _drawing_phase_started
+    _drawing_phase_started = False
 
 
 def clear_run_state():
@@ -364,7 +387,7 @@ class ExportOptions:
 
     def __init__(self, project_name, folder_path="", dest_dir="", include_other_files=False,
                  drawing_mode="skip", drawing_formats=None, skip_up_to_date=False,
-                 design_formats=None, scan_only=False):
+                 design_formats=None, scan_only=False, create_zip=False):
         self.project_name = (project_name or "").strip()
         self.folder_path = (folder_path or "").strip()
         self.dest_dir = (dest_dir or "").strip()
@@ -377,6 +400,8 @@ class ExportOptions:
         # Index-and-scan mode: refresh the search index and read changelog stats, export nothing.
         # No destination is needed; designs whose stats are already current are not reopened.
         self.scan_only = bool(scan_only)
+        # Optional ZIP of the finished backup tree (extra copy; the on-disk tree stays the source)
+        self.create_zip = bool(create_zip) and not self.scan_only
         if self.scan_only:
             self.skip_up_to_date = False
             self.include_other_files = False
@@ -415,6 +440,8 @@ class ExportResult:
         self.scanned_count = 0        # skipped designs opened only to read their changelog stats
         self.design_stats = {}        # {file_id: stats} gathered this run
         self.exported_files = []      # what was actually written: "Name (F3D, STEP, ...)"
+        self.zip_path = ""            # the finished ZIP (Create ZIP after backup)
+        self.zip_error = ""           # why there is no ZIP, when one was requested
         self.stop_clicked = False
         self.stop_clicked_at = ""     # progress message when Stop was clicked
         self.stop_clicked_done = 0    # files processed when Stop was clicked
@@ -582,7 +609,62 @@ def _run_export(app, ui, options, on_progress=None):
         except Exception:
             pass
 
+    drawing_queue = []  # [(data_file, local_dir)]: processed last, after every other file
+
+    def queue_drawing(data_file, local_dir):
+        drawing_queue.append((data_file, local_dir))
+        report(f"Drawing queued for the end of the run: {data_file.name}")
+
+    def process_drawing(data_file, local_dir, tag):
+        """Open one queued drawing in the UI (this is what makes Fusion close the palette)."""
+        if drawing_mode == "open":
+            warn_palette_will_close()
+            report(f"Opening drawing {tag}: {data_file.name}")
+            try:
+                app.documents.open(data_file, True)  # intentionally left open
+                result.opened_drawings.append(data_file.name)
+            except Exception as open_err:
+                result.failed_files.append(f"{data_file.name} ({open_err})")
+            return
+        paths = drawing_output_paths(local_dir, data_file, drawing_formats, local_bases.get(data_file.id))
+        if skip_up_to_date and all(is_up_to_date(p, data_file) for p in paths.values()):
+            result.skipped_count += 1
+            note_checked(data_file, paths)
+            report(f"Skipped drawing {tag}: {data_file.name}")
+            return
+        warn_palette_will_close()
+        report(f"Exporting drawing {tag}: {data_file.name}")
+        done_formats, errs = export_drawing(app, data_file, local_dir, drawing_formats,
+                                            local_bases.get(data_file.id))
+        if done_formats:
+            result.exported_count += 1
+            result.exported_files.append(f"{data_file.name} ({', '.join(str(f).upper() for f in done_formats)})")
+            note_export(data_file, [str(f).upper() for f in done_formats], paths)
+        for err in errs:
+            result.failed_files.append(f"{data_file.name} ({err})")
+
+    def process_drawings():
+        """Final phase: the palette may close when the first drawing opens, so every other file is
+        already done. Announce the phase and let the palette repaint before the first open."""
+        global _drawing_phase_started
+        if not drawing_queue or cancelled():
+            return
+        _drawing_phase_started = True
+        total = len(drawing_queue)
+        report(f"Drawings: {total} to process. Fusion may close this palette when the first one opens; "
+               "the backup keeps running.")
+        yield
+        for index, (data_file, local_dir) in enumerate(drawing_queue, 1):
+            if cancelled():
+                return
+            process_drawing(data_file, local_dir, f"{index} of {total}")
+            yield
+
     def handle_non_design(data_file, local_dir):
+        """Download a non-design file. Returns True when it was a drawing queued for the final phase."""
+        if drawing_mode != "skip" and is_drawing_file(data_file):
+            queue_drawing(data_file, local_dir)
+            return True
         download_path = os.path.join(local_dir, local_file_name(data_file, local_bases.get(data_file.id)))
         if skip_up_to_date and is_up_to_date(download_path, data_file):
             result.skipped_count += 1
@@ -609,30 +691,11 @@ def _run_export(app, ui, options, on_progress=None):
                 result.failed_files.append(f"{data_file.name} ({str(e)})")
             elif drawing_mode == "skip":
                 result.failed_files.append(f"{data_file.name} (drawing skipped)")
-            elif drawing_mode == "open":
-                warn_palette_will_close()
-                report(f"Opening drawing: {data_file.name}")
-                try:
-                    app.documents.open(data_file, True)  # intentionally left open
-                    result.opened_drawings.append(data_file.name)
-                except Exception as open_err:
-                    result.failed_files.append(f"{data_file.name} ({open_err})")
             else:
-                paths = drawing_output_paths(local_dir, data_file, drawing_formats, local_bases.get(data_file.id))
-                if skip_up_to_date and all(is_up_to_date(p, data_file) for p in paths.values()):
-                    result.skipped_count += 1
-                    note_checked(data_file, paths)
-                else:
-                    warn_palette_will_close()
-                    report(f"Exporting drawing: {data_file.name}")
-                    done_formats, errs = export_drawing(app, data_file, local_dir, drawing_formats,
-                                                            local_bases.get(data_file.id))
-                    if done_formats:
-                        result.exported_count += 1
-                        result.exported_files.append(f"{data_file.name} ({', '.join(str(f).upper() for f in done_formats)})")
-                        note_export(data_file, [str(f).upper() for f in done_formats], paths)
-                    for err in errs:
-                        result.failed_files.append(f"{data_file.name} ({err})")
+                # A drawing that the name check missed: the download refused it, so queue it too
+                queue_drawing(data_file, local_dir)
+                return True
+        return False
 
     def record_stats(data_file, design):
         """Scrape the open design's changelog stats. Never fails the export."""
@@ -771,9 +834,12 @@ def _run_export(app, ui, options, on_progress=None):
                 pass
             if is_design(data_file):
                 handle_design(data_file, cloud_folder, local_dir)
+                report(f"Processed: {data_file.name}")
             elif include_other_files:
-                handle_non_design(data_file, local_dir)
-            report(f"Processed: {data_file.name}")
+                if not handle_non_design(data_file, local_dir):
+                    report(f"Processed: {data_file.name}")
+            else:
+                report(f"Processed: {data_file.name}")
             yield  # back to Fusion: this is when a Stop click is delivered
         visited_folders.add(folder_path)
 
@@ -797,17 +863,53 @@ def _run_export(app, ui, options, on_progress=None):
                 old = before.get(fmt)
                 if old and key(old) != key(new_path) and key(old) not in claimed and os.path.isfile(old):
                     old_paths.append(old)
+        top = orphans.project_top(options.dest_dir, target_project.name)
+        # Only copies inside THIS destination can be a rename/move. An old copy elsewhere is just the
+        # same file backed up to a different folder (e.g. a new destination): not ours to touch.
+        old_paths = [p for p in old_paths
+                     if os.path.splitdrive(p)[0].lower() == os.path.splitdrive(top)[0].lower()
+                     and not os.path.relpath(p, top).startswith('..')]
         if old_paths:
-            top = orphans.project_top(options.dest_dir, target_project.name)
             moved, errors = orphans.move_to_superseded(top, old_paths)
             result.superseded = moved
             result.failed_files.extend(f"{e} (could not move old copy)" for e in errors)
+
+    def create_zip_phase():
+        """Zip the finished backup tree beside it (in the destination folder), one file per step so
+        the palette stays responsive and Stop works. Needs the history/supersede work above to be
+        done, so it runs after the try/finally."""
+        global _active_result
+        from . import archive
+        _active_result = result  # the finally above cleared it; keep Stop working during the ZIP
+        try:
+            def zip_progress(done, total, name):
+                result.last_message = f"Zipping {done} of {total}: {name}"
+                if on_progress:
+                    on_progress(result.last_message, done, total, {
+                        'exported': result.exported_count, 'skipped': result.skipped_count,
+                        'failed': len(result.failed_files), 'noBodies': len(result.no_body_designs)})
+                adsk.doEvents()
+
+            if on_progress:
+                on_progress("Creating the ZIP...", 0, 0, {})
+                adsk.doEvents()
+            yield
+            zip_path = archive.unique_zip_path(options.dest_dir, root_export_dir)
+            path, err = yield from archive.zip_tree(options.dest_dir, root_export_dir, zip_path,
+                                                    cancelled, zip_progress)
+            result.zip_path = path or ""
+            result.zip_error = err or ""
+        except Exception as zip_err:
+            result.zip_error = str(zip_err)
+        finally:
+            _active_result = None
 
     start_time = time.perf_counter()
     walked_all = False
     try:
         yield from export_folder_recursive(start_cloud_folder, root_export_dir)
-        walked_all = not cancelled()
+        walked_all = not cancelled()  # about the folder walk: drawings below do not affect the index
+        yield from process_drawings()
     finally:
         result.elapsed = time.perf_counter() - start_time
         result.stats_error = design_stats.merge_and_save(result.design_stats)
@@ -826,5 +928,11 @@ def _run_export(app, ui, options, on_progress=None):
             catalog_records, visited_folders, complete=walked_all)
         result.indexed_count = len(catalog_records)
         _active_result = None
+
+    if options.create_zip and not scan_only:
+        if result.cancelled:
+            result.zip_error = "the run was stopped."
+        else:
+            yield from create_zip_phase()
 
     return result

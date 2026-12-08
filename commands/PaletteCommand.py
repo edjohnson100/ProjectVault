@@ -70,6 +70,7 @@ DEFAULT_BACKUP = {
     'drawingMode': 'skip',
     'drawingFormats': 'pdf',
     'skipUpToDate': True,
+    'createZip': False,        # extra ZIP of the finished backup, written beside the project folder
     'fmtF3d': True,
     'fmtStep': False,
     'fmtStl': False,
@@ -114,6 +115,7 @@ def _options_from_form(form: dict, project: str, folder: str):
         drawing_formats=exporter.ExportOptions.parse_formats(form.get('drawingFormats')),
         skip_up_to_date=form.get('skipUpToDate'),
         scan_only=form.get('mode') == 'scan',
+        create_zip=form.get('createZip'),
         design_formats=[f for f, key in (('f3d', 'fmtF3d'), ('step', 'fmtStep'),
                                          ('stl', 'fmtStl'), ('3mf', 'fmt3mf')) if form.get(key)],
     )
@@ -155,15 +157,19 @@ def _load_palette_geometry() -> dict:
     }
 
 
+def _read_palette_geometry(palette: adsk.core.Palette) -> dict:
+    return {
+        'width': palette.width,
+        'height': palette.height,
+        'left': palette.left,
+        'top': palette.top,
+        'dockingState': int(palette.dockingState),
+    }
+
+
 def _save_palette_geometry(palette: adsk.core.Palette):
     try:
-        appConfig.update({PALETTE_GEOMETRY_KEY: {
-            'width': palette.width,
-            'height': palette.height,
-            'left': palette.left,
-            'top': palette.top,
-            'dockingState': int(palette.dockingState),
-        }})
+        appConfig.update({PALETTE_GEOMETRY_KEY: _read_palette_geometry(palette)})
     except Exception:
         futil.log(f'{config.CMD_NAME} failed to save palette geometry:\n{traceback.format_exc()}')
 
@@ -260,6 +266,16 @@ def start():
     control = panel.controls.addCommand(cmd_def, COMMAND_BESIDE_ID, False)
     control.isPromoted = addinConfig['UI'].getboolean('is_promoted')
 
+    # Second, more visible entry in Utilities > Add-Ins. Never lets a missing panel stop the add-in.
+    try:
+        secondary_panel = workspace.toolbarPanels.itemById(config.SECONDARY_PANEL_ID)
+        if secondary_panel and not secondary_panel.controls.itemById(config.CMD_ID):
+            secondary_panel.controls.addCommand(cmd_def, COMMAND_BESIDE_ID, False)
+        elif not secondary_panel:
+            futil.log(f'{config.CMD_NAME}: panel {config.SECONDARY_PANEL_ID} not found; second entry skipped')
+    except Exception:
+        futil.log(f'{config.CMD_NAME}: could not add the Add-Ins entry:\n{traceback.format_exc()}')
+
 
 def stop():
     futil.log(f'{config.CMD_NAME} Command Stop Event')
@@ -271,6 +287,14 @@ def stop():
     addinConfig = configUtils.readConfig(CONFIG_FOLDER_PATH)
     addinConfig['UI']['is_promoted'] = 'yes' if command_control and command_control.isPromoted else 'no'
     configUtils.writeConfig(addinConfig, CONFIG_FOLDER_PATH)
+
+    try:
+        secondary_panel = workspace.toolbarPanels.itemById(config.SECONDARY_PANEL_ID)
+        secondary_control = secondary_panel.controls.itemById(config.CMD_ID) if secondary_panel else None
+        if secondary_control:
+            secondary_control.deleteMe()
+    except Exception:
+        futil.log(f'{config.CMD_NAME}: could not remove the Add-Ins entry:\n{traceback.format_exc()}')
 
     if command_control:
         command_control.deleteMe()
@@ -311,7 +335,9 @@ def command_created(args: adsk.core.CommandCreatedEventArgs):
 # ------------------------------------------------------------------------------
 # Palette open/close
 # ------------------------------------------------------------------------------
-def open_palette():
+def open_palette(geometry=None):
+    """Show the palette, creating it if needed. `geometry` (same keys as the saved one) overrides
+    the saved position, e.g. where the palette was when a backup started."""
     palette = ui.palettes.itemById(config.PALETTE_ID)
     if palette:
         palette.isVisible = True
@@ -320,7 +346,7 @@ def open_palette():
     html_path = os.path.join(RESOURCES_FOLDER, config.PALETTE_HTML_FILENAME)
     url = 'file:///' + html_path.replace('\\', '/') + f'?v={PALETTE_VERSION}'
 
-    geometry = _load_palette_geometry()
+    geometry = geometry or _load_palette_geometry()
 
     palette = ui.palettes.add(
         config.PALETTE_ID, config.PALETTE_NAME, url,
@@ -486,10 +512,56 @@ def _live_palette():
         return None
 
 
+# What the palette needs to show again if Fusion deletes and recreates it mid-run (a workspace
+# switch, or opening a drawing). Kept in Python; replayed on the new page's get_defaults.
+_run_state = {'status': None, 'result': None, 'stopping': False, 'restore': False, 'dismissed': False,
+              'geometry': None}
+
+
+def _record_run_state(action: str, payload: dict):
+    if action == 'backup_status':
+        if payload.get('running'):
+            _run_state['status'] = dict(payload)
+        else:
+            _run_state['status'] = None
+            _run_state['stopping'] = False
+    elif action == 'backup_result':
+        _run_state['result'] = dict(payload)
+
+
+def _replay_run_state(palette):
+    """Bring a freshly (re)created page up to date with the run in progress or the last result."""
+    status = _run_state.get('status')
+    if status:
+        _send(palette, 'backup_status', dict(status, stopping=_run_state.get('stopping', False)))
+    if _run_state.get('result'):
+        _send(palette, 'backup_result', _run_state['result'])
+
+
+def _restore_palette_after_run() -> bool:
+    """After a run that closed the palette (drawings), show it again so the result is visible.
+    Skipped when the user closed the palette themselves before the drawing phase began.
+    UNVERIFIED in Fusion: that recreating the palette right after the drawing closes sticks."""
+    if _run_state.get('dismissed') or not _run_state.get('restore'):
+        return False
+    try:
+        open_palette(_run_state.get('geometry'))  # where it was just before Fusion closed it
+        return _live_palette() is not None
+    except Exception:
+        app.log(f'{config.CMD_NAME} could not restore the palette:\n{traceback.format_exc()}')
+        return False
+
+
 def _try_send(action: str, payload: dict) -> bool:
+    _record_run_state(action, payload)
     palette = _live_palette()
     if palette is None:
         return False
+    if action == 'backup_status' and payload.get('running'):
+        try:  # the last snapshot before Fusion closes the palette is where the restore puts it back
+            _run_state['geometry'] = _read_palette_geometry(palette)
+        except Exception:
+            pass
     try:
         _send(palette, action, payload)
         return True
@@ -611,7 +683,7 @@ def _finish_batch(summary):
         shown = _try_send('backup_result', {'text': text, 'failed': summary['failed'], 'hasLog': bool(_last_log_dir)})
         _try_send('notification', {'type': 'success' if not summary['failed'] else 'info',
                                    'message': 'Batch stopped' if summary['cancelled'] else 'Batch complete'})
-        if not shown:
+        if not shown and not _restore_palette_after_run():
             ui.messageBox(f'{head} The {config.CMD_NAME} palette was closed; see the Text Commands window.',
                           config.CMD_NAME)
     except Exception:
@@ -642,7 +714,7 @@ def _finish_backup(palette, result):
             'type': 'success' if not result.failed_files else 'info',
             'message': 'Backup stopped' if result.cancelled else 'Export complete',
         })
-        if not shown:
+        if not shown and not _restore_palette_after_run():
             log_file = os.path.join(_last_log_dir, report.LOG_FILE_NAME) if _last_log_dir else ''
             where = ' Log: ' + log_file if log_file else ''
             ui.messageBox(f'The backup finished, but the {config.CMD_NAME} palette was closed.{where}',
@@ -840,6 +912,7 @@ class PaletteHtmlEventHandler(adsk.core.HTMLEventHandler):
                 })
                 _send_catalog_state(palette)  # local file + the Data Panel's active project: no cloud read
                 _send(palette, 'init_data', {'version': config.ADDIN_VERSION})
+                _replay_run_state(palette)  # a run in progress, or its last result, survives a recreated palette
                 # The project and folder lists are NOT read here: on a large hub that can hang
                 # Fusion. The user loads each list on demand from the Backup tab.
 
@@ -895,6 +968,7 @@ class PaletteHtmlEventHandler(adsk.core.HTMLEventHandler):
             elif action == 'stop_backup':
                 if _run['gen'] is not None:
                     _run['stop_batch'] = True  # also ends a multi-project run between projects
+                    _run_state['stopping'] = True  # replayed if the palette is recreated
                 already = exporter.stop_is_requested()
                 at = exporter.request_stop()
                 now = datetime.datetime.now().strftime('%H:%M:%S')
@@ -1047,15 +1121,16 @@ class PaletteHtmlEventHandler(adsk.core.HTMLEventHandler):
 
         def on_progress(message, done, total, stats):
             _write_breadcrumb(message)
-            try:
-                _send(palette, 'backup_status', {'running': True, 'message': message, 'done': done,
-                                                 'total': total, 'stats': stats})
-            except Exception:
-                pass  # palette closed mid-run: keep backing up
+            # Fresh palette lookup every time: the original handle goes stale if Fusion recreates it
+            _try_send('backup_status', {'running': True, 'message': message, 'done': done,
+                                        'total': total, 'stats': stats})
 
         if _run['gen'] is not None:
             return  # a backup is already running
-        _send(palette, 'backup_status', {'running': True, 'message': 'Starting...', 'done': 0, 'total': 0})
+        _run_state.update({'status': None, 'result': None, 'stopping': False,
+                           'restore': True, 'dismissed': False})
+        exporter.reset_drawing_phase()
+        _try_send('backup_status', {'running': True, 'message': 'Starting...', 'done': 0, 'total': 0})
         _ensure_backup_event()
         _run['palette'] = palette
         _run['stop_batch'] = False
@@ -1304,5 +1379,9 @@ class PaletteCloseHandler(adsk.core.UserInterfaceGeneralEventHandler):
             palette = ui.palettes.itemById(config.PALETTE_ID)
             if palette:
                 _save_palette_geometry(palette)
+            # A close before the drawing phase is the user's choice: do not bring it back at the end.
+            # Once drawings start, Fusion closes it itself, which is what the restore is for.
+            if _run['gen'] is not None and not exporter.drawing_phase_started():
+                _run_state['dismissed'] = True
         except Exception:
             app.log(f'{config.CMD_NAME} PaletteCloseHandler failed:\n{traceback.format_exc()}')

@@ -24,6 +24,8 @@ COMPANY_NAME = 'EdJ'
 DEFAULT_WORKSPACE_ID = 'FusionSolidEnvironment'  # Design workspace
 DEFAULT_PANEL_ID = 'SolidCreatePanel'
 COMMAND_BESIDE_ID = 'ScriptsManagerCommand'
+# Second entry point: Design > Utilities > Add-Ins (the same command, a second control).
+SECONDARY_PANEL_ID = 'SolidScriptsAddinsPanel'
 
 # ==============================================================================
 # Resource Paths

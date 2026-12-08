@@ -213,6 +213,11 @@
 
         <span class="field-hint">Every backup also refreshes the Search index for the files it walks and reads each design's Changelog Sidecar stats. A design that is skipped as up to date is still opened (without exporting) if it has never been scanned or changed since its last scan.</span>
 
+        <label for="backup.createZip">
+          <input type="checkbox" id="backup.createZip">Create ZIP after backup
+        </label>
+        <span class="field-hint">An extra, timestamped ZIP of the project folder is written next to it in the destination, after the backup (and any drawings) finish. The backup folder itself is unchanged and still used for skipping up-to-date files. Not created if the run is stopped.</span>
+
         <label for="backup.includeOther">
           <input type="checkbox" id="backup.includeOther">Also download non-design files (txt, csv, zip, images, etc.)
         </label>

@@ -27,6 +27,12 @@ def build_reports(result):
             header += f" {result.scanned_count} of the skipped designs were opened only to read their changelog stats."
     if result.indexed_count and not result.stopped_before_start:
         header += f"\nSearch index updated: {result.indexed_count} files."
+    if result.zip_path:
+        header += f"\nZIP created (an extra copy; the backup folder is unchanged):\n{result.zip_path}"
+        if result.failed_files:
+            header += f"\n{len(result.failed_files)} file(s) failed this run and are not in it."
+    elif result.zip_error:
+        header += f"\nZIP not created: {result.zip_error} The backup itself is not affected."
     if result.stop_clicked or result.cancelled:
         processed = result.exported_count + result.skipped_count + len(result.opened_drawings)
         if result.scan_only:

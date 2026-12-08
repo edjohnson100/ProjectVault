@@ -570,6 +570,8 @@ function onBackupStatus(data) {
     const counts = data.total ? ` (${data.done} of ${data.total})` : '';
     text.textContent = `${data.message || ''}${counts}`;
   }
+  // Stop was already clicked before the palette was recreated (Python replays it)
+  if (stopBtn && data.stopping) { stopBtn.disabled = true; stopBtn.textContent = 'Stopping... (after the next file that exports)'; }
 }
 
 function onBackupResult(data) {
