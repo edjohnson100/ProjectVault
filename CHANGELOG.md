@@ -2,6 +2,29 @@
 
 All notable changes to **ProjectVault** are documented in this file.
 
+## [2.4.0]
+
+### Added
+- **Each backup keeps its own data.** The search index, the changelog stats and the backup history now live in a `!ProjectVault_Data` folder inside each backup destination, so different backups never share or overwrite each other's catalog, and the data travels with the backup when you copy or move it. The first time a destination is used its folder is created and seeded from the data the add-in kept before (the history is limited to files that destination actually holds; nothing is moved or deleted).
+- **Backup data section on the Search tab.** Shows which backup location Search is using, with a list of recent locations and a **Choose...** button. Search works on one backup at a time. **Open in browser** shows the location read-only.
+- **Index and scan ask for a location the first time.** Index and "Index and scan only" need no destination field, so the first time you use them with no location chosen a folder dialog asks for one, then it is remembered.
+
+### Changed
+- The backup history stores file paths relative to the backup location, so moving the backup folder or the drive getting a new letter no longer breaks "where was this written".
+- If the chosen location is not reachable (a drive that is not mounted), Search says **Backup location not available**. The add-in never silently re-creates the folder or falls back to old data.
+- Until a location is chosen, an existing install keeps using the data files in the add-in folder, exactly as before. Those files stay where they are after the move and can be deleted once you are happy with the new setup.
+
+## [2.3.0]
+
+### Added
+- **Drawings are processed last.** Opening a drawing makes Fusion close the palette, so drawings are now collected during the backup and handled as a final phase, after every other file. The palette stays available for the whole main backup. The progress panel announces the drawing phase and its count before the first drawing opens, and Stop works between drawings.
+- **The palette comes back.** If Fusion closes the palette during the drawing phase it is shown again at the end, in the position it was in, with the final result (unless you closed it yourself before the drawings started). Progress, a pending Stop and the last result are kept in the add-in and shown again whenever the palette is recreated or reopened by hand.
+- **Create ZIP after backup** (Backup tab, Options; off by default). After a backup finishes, an extra timestamped ZIP of the project folder is written next to it in the destination (for example `Project_20261207_174850.zip`). It includes files skipped as up to date, `!Superseded` and the log. It is written as a `.part` file and renamed only when complete, runs in steps so Stop works, and is not created if the run is stopped or fails. The backup folder itself is unchanged and is still what "Skip files that are already up to date" compares against.
+- **A second toolbar entry** under **Utilities > Add-Ins** (same command as **Solid > Create**).
+
+### Fixed
+- Backing up to a new destination no longer reports hundreds of false "failed files". Older copies of the same designs in another destination folder are now left alone instead of being treated as renamed files (nothing was ever deleted).
+
 ## [2.2.0]
 
 ### Added
