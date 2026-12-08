@@ -17,11 +17,13 @@ import os
 import json
 import time
 
+from . import datastore
+
 SIDECAR_GROUP = 'EdJ_ChangelogSidecar_Group'
 SIDECAR_ACTIVE_NAME = 'EdJ_ChangelogSidecar_Data'
 SIDECAR_ARCHIVE_PREFIX = 'archive_'
 
-STATS_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'design_stats.json')
+STATS_NAME = 'design_stats.json'  # lives in the active data folder (see datastore.py)
 STATS_VERSION = 1
 NOTE_PREVIEW_CHARS = 120
 
@@ -32,7 +34,7 @@ NOTE_PREVIEW_CHARS = 120
 def load():
     """{file_id: stats dict}. Missing or unreadable file -> empty."""
     try:
-        with open(STATS_PATH, 'r', encoding='utf-8') as f:
+        with open(datastore.path(STATS_NAME), 'r', encoding='utf-8') as f:
             data = json.load(f)
     except Exception:
         return {}
@@ -44,10 +46,12 @@ def load():
 
 def save(files):
     """Compact JSON via a temp file so a crash never leaves a half-written file."""
-    tmp = STATS_PATH + '.tmp'
+    datastore.prepare_write()
+    target = datastore.path(STATS_NAME)
+    tmp = target + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump({'version': STATS_VERSION, 'files': files}, f, separators=(',', ':'))
-    os.replace(tmp, STATS_PATH)
+    os.replace(tmp, target)
 
 
 def merge_and_save(new_stats):

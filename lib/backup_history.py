@@ -13,10 +13,12 @@ same id arriving at a new path means the old file is superseded, see orphans.py)
 'checked' is the last time a backup confirmed the local files were current, even if it
 exported nothing.
 """
-import os
 import json
+import os
 
-HISTORY_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'backup_history.json')
+from . import datastore
+
+HISTORY_NAME = 'backup_history.json'  # lives in the active data folder (see datastore.py)
 HISTORY_VERSION = 1
 MAX_RUNS = 10
 
@@ -24,21 +26,40 @@ MAX_RUNS = 10
 def load():
     """{file_id: history dict}. Missing or unreadable file -> empty."""
     try:
-        with open(HISTORY_PATH, 'r', encoding='utf-8') as f:
+        with open(datastore.path(HISTORY_NAME), 'r', encoding='utf-8') as f:
             data = json.load(f)
     except Exception:
         return {}
     if not isinstance(data, dict) or data.get('version') != HISTORY_VERSION:
         return {}
     files = data.get('files')
-    return files if isinstance(files, dict) else {}
+    if not isinstance(files, dict):
+        return {}
+    # Stored paths under the destination are relative to it; callers always see absolute ones
+    for entry in files.values():
+        if isinstance(entry.get('files'), dict):
+            entry['files'] = {k: datastore.from_stored(v) for k, v in entry['files'].items()}
+        for run in entry.get('runs') or []:
+            run['dest'] = datastore.from_stored(run.get('dest'))
+    return files
 
 
 def save(files):
-    tmp = HISTORY_PATH + '.tmp'
+    """Write atomically. `files` holds absolute paths; those under the destination are stored
+    relative to it, so the folder can be moved or re-mounted. Raises datastore.DataUnavailable."""
+    datastore.prepare_write()
+    out = {}
+    for fid, entry in files.items():
+        copy = dict(entry)
+        if isinstance(entry.get('files'), dict):
+            copy['files'] = {k: datastore.to_stored(v) for k, v in entry['files'].items()}
+        copy['runs'] = [dict(run, dest=datastore.to_stored(run.get('dest'))) for run in entry.get('runs') or []]
+        out[fid] = copy
+    target = datastore.path(HISTORY_NAME)
+    tmp = target + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
-        json.dump({'version': HISTORY_VERSION, 'files': files}, f, separators=(',', ':'))
-    os.replace(tmp, HISTORY_PATH)
+        json.dump({'version': HISTORY_VERSION, 'files': out}, f, separators=(',', ':'))
+    os.replace(tmp, target)
 
 
 def merge_and_save(exports, checked):

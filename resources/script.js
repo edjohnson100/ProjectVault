@@ -270,7 +270,41 @@ document.getElementById('backup.scope')?.addEventListener('change', () => {
 let searchSeq = 0;
 let searchTimer = null;
 
+// The backup location whose !ProjectVault_Data folder Search and the index are using
+function renderDataLocation(data) {
+  const text = document.getElementById('data-location-text');
+  const recent = document.getElementById('data-recent');
+  if (!data) return;
+  if (text) {
+    if (!data.chosen) {
+      text.textContent = 'No backup location chosen yet. Choose one (or start a backup) to keep the index and history with that backup.';
+    } else if (!data.available) {
+      text.textContent = `Backup location not available: ${data.destination}. Reconnect the drive or choose another location.`;
+    } else {
+      text.textContent = data.destination;
+    }
+  }
+  if (recent) {
+    recent.innerHTML = '';
+    const places = (data.recents || []).slice();
+    if (data.destination && !places.includes(data.destination)) places.unshift(data.destination);
+    if (!places.length) places.push('');
+    places.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p;
+      opt.textContent = p || '(none yet)';
+      recent.appendChild(opt);
+    });
+    recent.value = data.destination || '';
+  }
+}
+
+document.getElementById('data-recent')?.addEventListener('change', (e) => {
+  if (e.target.value) sendToFusion('set_data_location', { path: e.target.value });
+});
+
 function onCatalogState(data) {
+  renderDataLocation(data.data);
   state.catalog = data.projects || [];
   const indexSel = document.getElementById('index-project');
   if (indexSel && !indexSel.value && data.activeProject) {
@@ -780,6 +814,11 @@ document.addEventListener('click', (e) => {
 
   if (action === 'open_search_browser') {
     sendToFusion('open_search_browser', {});
+    return;
+  }
+
+  if (action === 'choose_data_location') {
+    sendToFusion('choose_data_location', {});
     return;
   }
 

@@ -25,6 +25,7 @@ from ..lib import report
 from ..lib import catalog
 from ..lib import orphans
 from ..lib import backup_history
+from ..lib import datastore
 from ..lib import webview
 
 app = adsk.core.Application.get()
@@ -253,6 +254,7 @@ def _save_theme(form: dict):
 def start():
     futil.log(f'{config.CMD_NAME} Command Start Event')
     addinConfig = configUtils.readConfig(CONFIG_FOLDER_PATH)
+    datastore.set_destination(appConfig.load().get(DATA_DESTINATION_KEY, ''))  # may be unavailable: Search says so
 
     cmd_def = ui.commandDefinitions.addButtonDefinition(config.CMD_ID, config.CMD_NAME, config.CMD_DESCRIPTION, ICON_FOLDER)
 
@@ -803,7 +805,80 @@ def _catalog_state_payload():
             active_name = app.data.activeProject.name
     except Exception:
         pass
-    return {'projects': catalog.summary(), 'activeProject': active_name}
+    return {'projects': catalog.summary(), 'activeProject': active_name, 'data': _data_location_payload()}
+
+
+# ------------------------------------------------------------------------------
+# Backup data location: each backup destination keeps its own !ProjectVault_Data folder
+# (catalog, design stats, backup history; see lib/datastore.py).
+# ------------------------------------------------------------------------------
+DATA_DESTINATION_KEY = 'dataDestination'
+RECENT_DESTINATIONS_KEY = 'recentDestinations'
+MAX_RECENT_DESTINATIONS = 8
+
+
+def _data_location_payload():
+    return {'destination': datastore.destination(), 'chosen': datastore.is_chosen(),
+            'available': datastore.is_available(),
+            'recents': appConfig.load().get(RECENT_DESTINATIONS_KEY, [])}
+
+
+def _activate_destination(dest):
+    """Make `dest` the backup location Search, the index and the history use. The first time a
+    location is used its data folder is created and seeded from the old add-in-folder files.
+    Returns an error message, or None. Remembered across sessions."""
+    dest = os.path.normpath((dest or '').strip()) if (dest or '').strip() else ''
+    if not dest:
+        return 'Choose a backup location first'
+    config_now = appConfig.load()
+    try:
+        info = datastore.initialize(dest, first_ever=not config_now.get(DATA_DESTINATION_KEY))
+    except datastore.DataUnavailable as err:
+        return str(err)
+    except Exception as err:
+        app.log(f'{config.CMD_NAME} could not prepare the data folder:\n{traceback.format_exc()}')
+        return f'Could not prepare the backup data folder: {err}'
+    datastore.set_destination(dest)
+    recents = [r for r in config_now.get(RECENT_DESTINATIONS_KEY, []) if os.path.normcase(r) != os.path.normcase(dest)]
+    recents.insert(0, dest)
+    appConfig.update({DATA_DESTINATION_KEY: dest, RECENT_DESTINATIONS_KEY: recents[:MAX_RECENT_DESTINATIONS]})
+    if info.get('created'):
+        seeded = ', '.join(info['seeded']) if info['seeded'] else 'nothing (a fresh start)'
+        app.log(f'[{config.ADDIN_NAME}] Created {datastore.DATA_DIR_NAME} in {dest}. Copied from the old data: {seeded}.')
+    return None
+
+
+def _ask_for_destination(title):
+    """Folder dialog for a backup location. Returns the chosen folder or ''."""
+    dialog = ui.createFolderDialog()
+    dialog.title = title
+    current = datastore.destination()
+    if current and os.path.isdir(current):
+        dialog.initialDirectory = current
+    if dialog.showDialog() != adsk.core.DialogResults.DialogOK:
+        return ''
+    return dialog.folder
+
+
+def _ensure_data_location(palette):
+    """Index and scan need a backup location but no destination field: ask the first time,
+    then use the remembered one. Returns False (after telling the user) when there isn't one."""
+    if datastore.is_chosen():
+        if datastore.is_available():
+            return True
+        _send(palette, 'notification', {'type': 'error', 'message':
+              f'Backup location not available: {datastore.destination()}. Reconnect it or choose another.'})
+        return False
+    chosen = _ask_for_destination('Choose the backup location (destination folder) to keep the index and history in')
+    if not chosen:
+        _send(palette, 'notification', {'type': 'info', 'message': 'No backup location chosen'})
+        return False
+    error = _activate_destination(chosen)
+    if error:
+        _send(palette, 'notification', {'type': 'error', 'message': error})
+        return False
+    _send_catalog_state(palette)
+    return True
 
 
 def _send_catalog_state(palette):
@@ -863,7 +938,8 @@ def _browser_handlers():
     """Actions the browser view may call. Each returns [[action, payload], ...] to push to the page."""
     def init(data):
         messages = list(_web['theme_messages'])
-        messages.append(['catalog_state', {'projects': catalog.summary(), 'activeProject': ''}])
+        messages.append(['catalog_state', {'projects': catalog.summary(), 'activeProject': '',
+                                           'data': _data_location_payload()}])
         messages.append(['init_data', {'version': config.ADDIN_VERSION}])
         return messages
 
@@ -980,6 +1056,12 @@ class PaletteHtmlEventHandler(adsk.core.HTMLEventHandler):
 
             elif action == 'index_project':
                 self._handle_index_project(palette, data.get('project'))
+
+            elif action == 'choose_data_location':
+                self._handle_choose_data_location(palette)
+
+            elif action == 'set_data_location':
+                self._handle_set_data_location(palette, data.get('path'))
 
             elif action == 'stop_index':
                 catalog.request_stop()
@@ -1100,6 +1182,35 @@ class PaletteHtmlEventHandler(adsk.core.HTMLEventHandler):
             app.log(f'{config.CMD_NAME} browse_destination failed:\n{traceback.format_exc()}')
             _send(palette, 'notification', {'type': 'error', 'message': 'Could not open the folder dialog'})
 
+    def _handle_choose_data_location(self, palette):
+        try:
+            chosen = _ask_for_destination('Choose the backup location (destination folder) whose data to use')
+            if not chosen:
+                return
+            error = _activate_destination(chosen)
+            if error:
+                _send(palette, 'notification', {'type': 'error', 'message': error})
+                return
+            _send_catalog_state(palette)
+            _send(palette, 'notification', {'type': 'success', 'message': 'Now using the data for that backup location'})
+        except Exception:
+            app.log(f'{config.CMD_NAME} choose_data_location failed:\n{traceback.format_exc()}')
+            _send(palette, 'notification', {'type': 'error', 'message': 'Could not change the backup location'})
+
+    def _handle_set_data_location(self, palette, path):
+        known = appConfig.load().get(RECENT_DESTINATIONS_KEY, [])
+        if path not in known:  # only places this add-in has already used
+            _send_catalog_state(palette)
+            return
+        if _run['gen'] is not None or _catalog_run['gen'] is not None:
+            _send(palette, 'notification', {'type': 'error', 'message': 'Wait for the running backup or index to finish first'})
+            _send_catalog_state(palette)
+            return
+        error = _activate_destination(path)
+        if error:
+            _send(palette, 'notification', {'type': 'error', 'message': error})
+        _send_catalog_state(palette)
+
     def _handle_start_backup(self, palette, tab, form):
         validation = VALIDATE_BY_TAB[tab](form)
         if not validation['valid']:
@@ -1118,6 +1229,20 @@ class PaletteHtmlEventHandler(adsk.core.HTMLEventHandler):
                 _send(palette, 'notification', {'type': 'error', 'message': 'Tick at least one project first'})
                 _send(palette, 'backup_status', {'running': False})
                 return
+
+        if _run['gen'] is not None:
+            return  # a backup is already running
+        if form.get('mode') == 'scan':
+            ready = _ensure_data_location(palette)
+            error = None if ready else 'No backup location to keep the scan data in'
+        else:
+            error = _activate_destination(form.get('destination'))  # this backup's own data folder
+        if error:
+            if form.get('mode') != 'scan':
+                _send(palette, 'notification', {'type': 'error', 'message': error})
+            _send(palette, 'backup_status', {'running': False})
+            return
+        _send_catalog_state(palette)
 
         def on_progress(message, done, total, stats):
             _write_breadcrumb(message)
@@ -1149,6 +1274,9 @@ class PaletteHtmlEventHandler(adsk.core.HTMLEventHandler):
             return
         if _catalog_run['gen'] is not None:
             return  # already indexing
+        if not _ensure_data_location(palette):
+            _send(palette, 'index_status', {'running': False})
+            return
 
         def on_progress(message, count, stats):
             try:

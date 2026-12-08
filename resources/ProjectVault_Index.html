@@ -25,6 +25,16 @@
     <div id="notification" class="notification hidden"></div>
 
     <div id="tab-search" class="tab-panel active">
+      <details class="section" id="data-location-section" open>
+        <summary>Backup data</summary>
+        <span class="field-hint" id="data-location-text">No backup location chosen yet.</span>
+        <div class="field-row browser-hide">
+          <select id="data-recent" title="Switch to a backup location you used before"></select>
+          <button type="button" data-action="choose_data_location" data-tab="search" title="Pick the destination folder of the backup whose index, history and stats you want to use">Choose&hellip;</button>
+        </div>
+        <span class="field-hint browser-hide">Search, the index and the backup history live in a <b>!ProjectVault_Data</b> folder inside each backup destination, so every backup keeps its own.</span>
+      </details>
+
       <details class="section sticky-filters" open>
         <summary>Search your cloud files</summary>
         <input type="search" id="search-query" placeholder="Type part of a name, folder or project..." autocomplete="off">

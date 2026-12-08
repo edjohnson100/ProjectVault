@@ -14,9 +14,10 @@ import datetime
 
 from . import exporter
 from . import design_stats
+from . import datastore
 from . import backup_history
 
-CATALOG_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'catalog.json')
+CATALOG_NAME = 'catalog.json'  # lives in the active data folder (see datastore.py)
 CATALOG_VERSION = 1
 MAX_RESULTS = 200
 
@@ -41,7 +42,7 @@ def clear_run_state():
 # ------------------------------------------------------------------------------
 def load():
     try:
-        with open(CATALOG_PATH, 'r', encoding='utf-8') as f:
+        with open(datastore.path(CATALOG_NAME), 'r', encoding='utf-8') as f:
             data = json.load(f)
     except Exception:
         data = None
@@ -53,10 +54,12 @@ def load():
 
 def save(data):
     """Compact JSON, written to a temp file first so a crash never leaves a half-written catalog."""
-    tmp = CATALOG_PATH + '.tmp'
+    datastore.prepare_write()
+    target = datastore.path(CATALOG_NAME)
+    tmp = target + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(data, f, separators=(',', ':'))
-    os.replace(tmp, CATALOG_PATH)
+    os.replace(tmp, target)
 
 
 def summary(data=None):
